@@ -7,6 +7,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "reports:check-assets": "node dist/core/reports/check-assets.js",
     "mail:verify": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js src/services/mail/diagnostics.ts verify",
     "mail:test": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js src/services/mail/diagnostics.ts send",
     "format": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -53,12 +54,14 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.4.2",
     "exceljs": "^4.4.0",
+    "jszip": "3.10.2",
     "multer": "^2.4.0",
     "nodemailer": "^10.6.1",
     "passport-jwt": "^4.0.1",
     "pg": "^8.20.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
+    "saxes": "5.0.1",
     "sharp": "0.35.5",
     "typeorm": "^0.3.28",
     "ua-parser-js": "^2.0.10"

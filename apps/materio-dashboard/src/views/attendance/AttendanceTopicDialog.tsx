@@ -19,6 +19,7 @@ export function AttendanceTopicDialog({
   onSaved: () => Promise<void>;
 }) {
   const [topic, setTopic] = useState(session.topic ?? '');
+  const [activity, setActivity] = useState(session.activity ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -32,7 +33,8 @@ export function AttendanceTopicDialog({
       alive.current = false;
     };
   }, []);
-  const invalid = [...topic.trim()].length > 255;
+
+  const invalid = [...topic.trim()].length > 255 || [...activity.trim()].length > 255;
 
   const save = async () => {
     if (lock.current || invalid || session.state === 'CANCELLED') return;
@@ -41,12 +43,19 @@ export function AttendanceTopicDialog({
     setError('');
 
     try {
+      const currentTopic = session.topic?.trim() || null;
+      const currentActivity = session.activity?.trim() || null;
+      const nextTopic = topic.trim().toLowerCase() === 'sin tema' ? null : topic.trim() || null;
+      const nextActivity = activity.trim() || null;
+
       await updateAttendanceSessionTopic(
         session.idAttendanceSession,
-        topic.trim().toLowerCase() === 'sin tema' ? null : topic.trim() || null,
+        currentTopic === nextTopic ? undefined : nextTopic,
+        currentActivity === nextActivity ? undefined : nextActivity,
+        { topic: currentTopic, activity: currentActivity },
       );
       if (!alive.current) return;
-      snackbar.success('Tema de la clase guardado.');
+      snackbar.success('Los datos académicos de la clase se guardaron.');
 
       try {
         await onSaved();
@@ -71,7 +80,7 @@ export function AttendanceTopicDialog({
       onClose={saving ? undefined : onClose}
       aria-labelledby='attendance-topic-title'
     >
-      <DialogTitle id='attendance-topic-title'>Tema de la clase · Sesión #{session.idAttendanceSession}</DialogTitle>
+      <DialogTitle id='attendance-topic-title'>Tema y actividad · Sesión #{session.idAttendanceSession}</DialogTitle>
       <DialogContent>
         <TextField
           autoFocus
@@ -92,6 +101,20 @@ export function AttendanceTopicDialog({
           onChange={(event) => setTopic(event.target.value)}
           sx={{ mt: 2 }}
         />
+        <TextField
+          fullWidth
+          multiline
+          minRows={2}
+          label='Actividad desarrollada'
+          placeholder='Ej.: Introducción a Git'
+          helperText={invalid ? 'Máximo 255 caracteres por campo.' : 'Opcional. Vacío elimina la actividad.'}
+          value={activity}
+          error={invalid}
+          disabled={saving || session.state === 'CANCELLED'}
+          inputProps={{ maxLength: 255 }}
+          onChange={(event) => setActivity(event.target.value)}
+          sx={{ mt: 2 }}
+        />
         {error && (
           <Alert severity='error' sx={{ mt: 2 }}>
             {error}
@@ -103,7 +126,7 @@ export function AttendanceTopicDialog({
           Cancelar
         </Button>
         <Button variant='contained' disabled={saving || invalid || session.state === 'CANCELLED'} onClick={save}>
-          {saving ? 'Guardando…' : 'Guardar tema'}
+          {saving ? 'Guardando…' : 'Guardar cambios'}
         </Button>
       </DialogActions>
     </Dialog>

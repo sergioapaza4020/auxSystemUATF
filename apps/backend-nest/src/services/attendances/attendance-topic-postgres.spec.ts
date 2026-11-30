@@ -19,7 +19,7 @@ import { HttpExceptionFilter } from '@core/filters/http-exception/http-exception
 import { AttendanceSessionTopic1796054400000 } from 'src/database/migrations/1796054400000-AttendanceSessionTopic';
 
 interface TopicResponse {
-  data: { idAttendanceSession: number; topic: string | null };
+  data: { idAttendanceSession: number; topic: string | null; activity: string | null };
 }
 
 const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
@@ -72,6 +72,9 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       expect(await source.query('SELECT topic FROM attendance_sessions')).toEqual([
         { topic: null },
       ]);
+      expect(await source.query('SELECT activity FROM attendance_sessions')).toEqual([
+        { activity: null },
+      ]);
       expect(
         (await source.driver.createSchemaBuilder().log()).upQueries.filter((query) =>
           query.query.includes('attendance_sessions'),
@@ -117,15 +120,21 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
     const update = (id: number, body: Record<string, unknown>) =>
       request(app.getHttpServer()).patch(`/api/attendances/sessions/${id}/topic`).send(body);
     it.each([Mode.MANUAL, Mode.QR, Mode.GEOLOCATION, Mode.GEOLOCATION_QR])(
-      'creates %s with normalized topic and exposes it in owner reads',
+      'creates %s with normalized topic and activity and exposes them in owner reads',
       async (mode) => {
-        const result = await create({ mode, topic: '  Introducción a Git  ' }).expect(201);
+        const result = await create({
+          mode,
+          topic: '  Controlador de versiones  ',
+          activity: '  Introducción a Git  ',
+        }).expect(201);
         const id = (result.body as TopicResponse).data.idAttendanceSession;
-        expect((result.body as TopicResponse).data.topic).toBe('Introducción a Git');
+        expect((result.body as TopicResponse).data.topic).toBe('Controlador de versiones');
+        expect((result.body as TopicResponse).data.activity).toBe('Introducción a Git');
         const detail = await request(app.getHttpServer())
           .get(`/api/attendances/sessions/${id}`)
           .expect(200);
-        expect((detail.body as TopicResponse).data.topic).toBe('Introducción a Git');
+        expect((detail.body as TopicResponse).data.topic).toBe('Controlador de versiones');
+        expect((detail.body as TopicResponse).data.activity).toBe('Introducción a Git');
       },
     );
     it.each([undefined, null, '', '  ', 'Sin tema'])('stores absent %j as null', async (topic) => {
@@ -140,16 +149,54 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
         expect(await database.source.getRepository(AttendanceSession).count()).toBe(before);
       },
     );
-    it('edits, omits and clears a historical topic without changing marks or configuration', async () => {
+    it.each(['a'.repeat(256), {}, [], 42])(
+      'rejects an invalid activity without inserting: %j',
+      async (activity) => {
+        const before = await database.source.getRepository(AttendanceSession).count();
+        await create({ activity }).expect(400);
+        expect(await database.source.getRepository(AttendanceSession).count()).toBe(before);
+      },
+    );
+    it('edits, omits and clears topic and activity independently without changing marks or configuration', async () => {
       const before: unknown = await database.source.query('SELECT * FROM attendances');
-      await update(legacy, { topic: 'Control de versiones' }).expect(200);
+      await update(legacy, {
+        topic: 'Control de versiones',
+        activity: 'Introducción a Git',
+      }).expect(200);
       await update(legacy, {}).expect(200);
-      expect((await api.getSessionDetail(1, legacy)).topic).toBe('Control de versiones');
+      expect(await api.getSessionDetail(1, legacy)).toMatchObject({
+        topic: 'Control de versiones',
+        activity: 'Introducción a Git',
+      });
       await update(legacy, { topic: '' }).expect(200);
       expect((await api.getSessionDetail(1, legacy)).topic).toBeNull();
-      await update(legacy, { topic: null }).expect(200);
+      expect((await api.getSessionDetail(1, legacy)).activity).toBe('Introducción a Git');
+      await update(legacy, { activity: '  Trabajo práctico  ' }).expect(200);
+      expect((await api.getSessionDetail(1, legacy)).activity).toBe('Trabajo práctico');
+      await update(legacy, { activity: null }).expect(200);
+      expect((await api.getSessionDetail(1, legacy)).activity).toBeNull();
       expect(await database.source.query('SELECT * FROM attendances')).toEqual(before);
+      await update(legacy, { activity: 'a'.repeat(256) }).expect(400);
       await update(legacy, { topic: 'Tema', date: '2099-01-01' }).expect(400);
+    });
+    it('rejects stale report metadata without overwriting the current values', async () => {
+      const before = await api.getSessionDetail(1, legacy);
+      await update(legacy, {
+        topic: 'Tema actualizado',
+        activity: 'Actividad actualizada',
+        expectedTopic: before.topic,
+        expectedActivity: before.activity,
+      }).expect(200);
+
+      await update(legacy, {
+        topic: 'Edición obsoleta',
+        expectedTopic: before.topic,
+        expectedActivity: before.activity,
+      }).expect(409);
+      expect(await api.getSessionDetail(1, legacy)).toMatchObject({
+        topic: 'Tema actualizado',
+        activity: 'Actividad actualizada',
+      });
     });
     it('allows metadata on closed sessions, preserving every other column, even for an inactive semester', async () => {
       const source = database.source;
@@ -167,7 +214,9 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       );
       await source.query('UPDATE semesters SET is_active=false WHERE id_semester=1');
       try {
-        await update(id, { topic: 'Repaso de conceptos' }).expect(200);
+        await update(id, { topic: 'Repaso de conceptos', activity: 'Ejercicios de repaso' }).expect(
+          200,
+        );
       } finally {
         await source.query('UPDATE semesters SET is_active=true WHERE id_semester=1');
       }
@@ -175,7 +224,11 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
         'SELECT * FROM attendance_sessions WHERE id_attendance_session=$1',
         [id],
       );
-      expect(after).toEqual({ ...before, topic: 'Repaso de conceptos' });
+      expect(after).toEqual({
+        ...before,
+        topic: 'Repaso de conceptos',
+        activity: 'Ejercicios de repaso',
+      });
     });
     it('enforces permission, ownership and cancelled read-only state', async () => {
       permissions = [];

@@ -65,7 +65,7 @@ describe('attendance creation mode', () => {
       h.unmount();
     },
   );
-  it('offers an optional topic and sends its trimmed value', () => {
+  it('offers independent optional topic and activity and sends trimmed values', () => {
     const onCreate = vi.fn();
     const h = hookHarness(() => AttendanceCreateDialog({ initialDate: '2026-10-26', onCreate, onClose: vi.fn() }));
 
@@ -75,11 +75,24 @@ describe('attendance creation mode', () => {
 
     expect(field.required).not.toBe(true);
     expect(field.inputProps?.maxLength).toBe(255);
-    field.onChange?.({ target: { value: '  Introducción a Git  ' } } as React.ChangeEvent<HTMLInputElement>);
+    field.onChange?.({ target: { value: '  Controlador de versiones  ' } } as React.ChangeEvent<HTMLInputElement>);
+
+    const activity = elements<React.ComponentProps<typeof TextField>>(h.render(), TextField).find(
+      (f) => f.props.label === 'Actividad desarrollada',
+    )!.props;
+
+    expect(activity.required).not.toBe(true);
+    expect(activity.inputProps?.maxLength).toBe(255);
+    activity.onChange?.({ target: { value: '  Introducción a Git  ' } } as React.ChangeEvent<HTMLInputElement>);
     elements<React.ComponentProps<typeof Button>>(h.render(), Button)
       .find((b) => b.props.variant === 'contained')!
       .props.onClick?.({} as React.MouseEvent<HTMLButtonElement>);
-    expect(onCreate).toHaveBeenCalledWith('GEOLOCATION_QR', '2026-10-26', 'Introducción a Git');
+    expect(onCreate).toHaveBeenCalledWith(
+      'GEOLOCATION_QR',
+      '2026-10-26',
+      'Controlador de versiones',
+      'Introducción a Git',
+    );
     h.unmount();
   });
 });

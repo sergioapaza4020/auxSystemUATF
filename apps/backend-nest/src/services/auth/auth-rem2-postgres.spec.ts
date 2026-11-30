@@ -155,6 +155,12 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       role: 'rem32_test',
     });
     expect(identity[0].version).toMatch(/^PostgreSQL 16\./);
+    // Exercise the auth rollback from the release that introduced password recovery.
+    const recoveryTimestamp = 1795795200000;
+    const later = source.migrations.filter(
+      ({ constructor }) => Number(constructor.name.slice(-13)) > recoveryTimestamp,
+    );
+    for (const item of later) source.migrations.splice(source.migrations.indexOf(item), 1);
     const applied = await source.runMigrations({ transaction: 'each' });
     expect(applied.map(({ name }) => name)).toContain(migration.name);
     expect(applied.at(-1)?.name).toBe('PasswordRecovery1795795200000');
@@ -185,6 +191,7 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       [idUser, refreshDigest('historical-refresh')],
     );
     idSession = sessions[0].id_session;
+    source.migrations.push(...later);
     await source.runMigrations({ transaction: 'each' });
     const module = await Test.createTestingModule({
       imports: [PassportModule],

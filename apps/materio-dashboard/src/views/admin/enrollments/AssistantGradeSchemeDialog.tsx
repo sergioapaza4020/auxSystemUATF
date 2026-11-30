@@ -168,15 +168,25 @@ export function AssistantGradeSchemeDialog({
                       type='number'
                       label='Porcentaje'
                       value={form.assistantPercentage || ''}
-                      onChange={(event) => updateField('assistantPercentage', Number(event.target.value))}
+                      error={form.assistantPercentage < 0 || form.assistantPercentage > 100}
+                      onChange={(event) => {
+                        let value = Math.round(Number(event.target.value));
+
+                        value = Math.min(Math.max(value, 0), 100);
+
+                        updateField('assistantPercentage', Number(value));
+                      }}
                       inputProps={{
                         min: 0,
                         max: 100,
-                        step: 0.01,
-                      }}
-                      InputProps={{
+                        step: 1,
                         endAdornment: <Typography color='text.secondary'>%</Typography>,
                       }}
+                      helperText={
+                        form.assistantPercentage < 0 || form.assistantPercentage > 100
+                          ? 'Debe estar entre 0 y 100'
+                          : null
+                      }
                     />
                   </Grid>
                 </Grid>

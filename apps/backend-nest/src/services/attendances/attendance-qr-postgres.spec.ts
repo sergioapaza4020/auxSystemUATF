@@ -16,6 +16,7 @@ describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
   let historical: unknown;
   let previousChecks: unknown;
   let previousColumns: unknown;
+  let baselineMigrationCount = 0;
   const qrEnums = new AttendanceQrEnums1794355200000();
   const qrChecks = new AttendanceQrChecks1794355260000();
   const window = {
@@ -90,13 +91,15 @@ describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
         !migration.constructor.name.startsWith('AttendanceCombined') &&
         !migration.constructor.name.startsWith('AttendanceMultipleDailySessions'),
     );
-    source.migrations.splice(0, source.migrations.length, ...migrations);
-    source.migrations.splice(
-      0,
-      source.migrations.length,
-      ...migrations.filter((migration) => !migration.constructor.name.startsWith('AttendanceQr')),
+    const migrationsBeforeQr = migrations.filter(
+      (migration) => !migration.constructor.name.startsWith('AttendanceQr'),
     );
-    expect((await source.runMigrations({ transaction: 'each' })).length).toBe(20);
+    baselineMigrationCount = migrationsBeforeQr.length;
+    source.migrations.splice(0, source.migrations.length, ...migrations);
+    source.migrations.splice(0, source.migrations.length, ...migrationsBeforeQr);
+    expect((await source.runMigrations({ transaction: 'each' })).length).toBe(
+      baselineMigrationCount,
+    );
     source.migrations.splice(0, source.migrations.length, ...migrations);
     await source.query(`INSERT INTO users (id_user, email, username, password, name, lastname, ci)
       VALUES (1, 'assistant@test.invalid', 'qr_assistant', 'unused', 'Test', 'Assistant', 'qr1'),
@@ -149,7 +152,7 @@ describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
 
   it('refuses default global transaction before changing history or enum values', async () => {
     await expect(source.runMigrations()).rejects.toThrow(/transaction mode is "all"/);
-    expect(await rows('SELECT * FROM migrations')).toHaveLength(20);
+    expect(await rows('SELECT * FROM migrations')).toHaveLength(baselineMigrationCount);
     await expect(session()).rejects.toMatchObject({ driverError: { code: '22P02' } });
   });
 

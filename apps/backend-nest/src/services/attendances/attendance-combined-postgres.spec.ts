@@ -28,6 +28,7 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
   let source: DataSource;
   let runner: QueryRunner | undefined;
   let historical: unknown;
+  let baselineMigrationCount = 0;
   const window = {
     latitude: -19.57,
     longitude: -65.75,
@@ -109,16 +110,16 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
       await source.query('SELECT current_database() AS database, host(inet_server_addr()) AS host'),
     ).toEqual([{ database: 'postgres', host: '127.0.0.1' }]);
     const migrations = [...source.migrations];
-    source.migrations.splice(
-      0,
-      source.migrations.length,
-      ...migrations.filter(
-        (m) =>
-          !m.constructor.name.startsWith('AttendanceCombined') &&
-          !m.constructor.name.startsWith('AttendanceMultipleDailySessions'),
-      ),
+    const baselineMigrations = migrations.filter(
+      (m) =>
+        !m.constructor.name.startsWith('AttendanceCombined') &&
+        !m.constructor.name.startsWith('AttendanceMultipleDailySessions'),
     );
-    expect(await source.runMigrations({ transaction: 'each' })).toHaveLength(22);
+    baselineMigrationCount = baselineMigrations.length;
+    source.migrations.splice(0, source.migrations.length, ...baselineMigrations);
+    expect(await source.runMigrations({ transaction: 'each' })).toHaveLength(
+      baselineMigrationCount,
+    );
     await source.query(`INSERT INTO users (id_user, email, username, password, name, lastname, ci)
       VALUES (1,'comb-a@test.invalid','comb-a','unused','Test','Assistant','comb1'),
       (2,'comb-s@test.invalid','comb-s','unused','Test','Student','comb2'),
@@ -164,7 +165,7 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
 
   it('rejects transaction all before changing the enums', async () => {
     await expect(source.runMigrations()).rejects.toThrow(/transaction mode is "all"/);
-    expect(await source.query('SELECT name FROM migrations')).toHaveLength(22);
+    expect(await source.query('SELECT name FROM migrations')).toHaveLength(baselineMigrationCount);
   });
   it('uses the actual package runner for incremental up, repeat, down/up and preserves historical rows', async () => {
     const options = {

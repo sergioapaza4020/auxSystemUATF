@@ -457,11 +457,11 @@ export class EnrollmentsService {
     idAssistant: number,
     idEnrollment: number,
     pageStudents?: Enrollment[],
+    manager: EntityManager = this.enrollmentRepository.manager,
   ): Promise<StudentGradeSummaryDto> {
     // Reuse ownership, active enrollment, semester and student ordering checks.
     const students =
       pageStudents ?? (await this.getStudentsByEnrollment(idAssistant, idEnrollment));
-    const manager = this.enrollmentRepository.manager;
     const scheme = await manager.getRepository(GradeScheme).findOne({
       where: { assistantEnrollment: { idEnrollment }, isActive: true },
       relations: { details: { gradeItem: true } },
@@ -489,6 +489,7 @@ export class EnrollmentsService {
           name: detail.gradeItem.name,
           percentage: Number(detail.percentage),
           maximumScore: weightedScore(100, Number(detail.percentage), multiplier) ?? 0,
+          permissionWeight: Number(detail.permissionWeight ?? 1),
         })),
       },
       students: [],
@@ -505,7 +506,7 @@ export class EnrollmentsService {
     const studentIds = students.map((student) => student.idEnrollment);
     // Fixed number of grouped queries; no activity payloads or per-student SQL.
     const now = new Date();
-    const [activityCounts, gradeScores, academic] = await Promise.all([
+    const readActivityCounts = () =>
       manager
         .getRepository(Activity)
         .createQueryBuilder('activity')
@@ -513,9 +514,11 @@ export class EnrollmentsService {
         .addSelect('COUNT(*)', 'count')
         .innerJoin('activity.gradeSchemeDetail', 'detail')
         .where('detail.id_grade_scheme = :schemeId', { schemeId: scheme.idGradeScheme })
+        .andWhere('activity.deletedAt IS NULL')
         .andWhere('activity.isActive = true')
         .groupBy('activity.id_grade_scheme_detail')
-        .getRawMany<{ detailId: number; count: string }>(),
+        .getRawMany<{ detailId: number; count: string }>();
+    const readGradeScores = () =>
       manager
         .getRepository(Grade)
         .createQueryBuilder('grade')
@@ -537,9 +540,13 @@ export class EnrollmentsService {
           detailId: number;
           activityTotal: string | null;
           directScore: string | null;
-        }>(),
-      academicAttendanceCounts(manager.getRepository(Attendance), idEnrollment, studentIds, now),
-    ]);
+        }>();
+    const readAttendance = () =>
+      academicAttendanceCounts(manager.getRepository(Attendance), idEnrollment, studentIds, now);
+    // A transaction owns one connection. Default callers can still run the three queries in parallel.
+    const [activityCounts, gradeScores, academic] = manager.queryRunner?.isTransactionActive
+      ? ([await readActivityCounts(), await readGradeScores(), await readAttendance()] as const)
+      : await Promise.all([readActivityCounts(), readGradeScores(), readAttendance()]);
     const counts = new Map(activityCounts.map((row) => [Number(row.detailId), Number(row.count)]));
     const scores = new Map(gradeScores.map((row) => [`${row.enrollmentId}:${row.detailId}`, row]));
     const sessions = academic[0]?.total ?? 0;

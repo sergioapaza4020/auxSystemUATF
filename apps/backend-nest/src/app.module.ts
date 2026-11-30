@@ -23,6 +23,7 @@ import { GradesModule } from './modules/grades/grades.module';
 import { ActivitiesModule } from './modules/activities/activities.module';
 import { AttendancesModule } from './modules/attendances/attendances.module';
 import { BulkOperationsModule } from './modules/bulk-operations/bulk-operations.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { BulkOperationsModule } from './modules/bulk-operations/bulk-operations.
     ActivitiesModule,
     AttendancesModule,
     BulkOperationsModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [

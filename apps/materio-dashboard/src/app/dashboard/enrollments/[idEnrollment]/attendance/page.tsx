@@ -59,7 +59,7 @@ import type { AttendanceSessionMode } from '@/interfaces/attendances/attendance.
 import { attendanceLocalTime, canEditAttendance, getAttendanceGeoErrorMessage } from '@/utils/attendance-geolocation';
 
 type PendingAttendanceAction =
-  | { kind: 'create'; mode?: AttendanceSessionMode; date?: string; topic?: string | null }
+  | { kind: 'create'; mode?: AttendanceSessionMode; date?: string; topic?: string | null; activity?: string | null }
   | { kind: 'open'; idSession: number }
   | { kind: 'back' }
   | { kind: 'delete'; idSession: number }
@@ -371,8 +371,8 @@ export default function AttendancePage() {
         }
 
         const created =
-          action.topic !== undefined
-            ? await createSession(date, action.mode, action.topic)
+          action.topic !== undefined || action.activity !== undefined
+            ? await createSession(date, action.mode, action.topic, action.activity)
             : action.mode === 'GEOLOCATION' || action.mode === 'QR' || action.mode === 'GEOLOCATION_QR'
               ? await createSession(date, action.mode)
               : await createSession(date);
@@ -755,8 +755,14 @@ export default function AttendancePage() {
           creating={openingSession}
           initialDate={selectedDate}
           onClose={() => setCreatingSession(false)}
-          onCreate={(mode, date, topic) => {
-            requestAction({ kind: 'create', mode, date, ...(topic !== undefined ? { topic } : {}) });
+          onCreate={(mode, date, topic, activity) => {
+            requestAction({
+              kind: 'create',
+              mode,
+              date,
+              ...(topic !== undefined ? { topic } : {}),
+              ...(activity !== undefined ? { activity } : {}),
+            });
           }}
         />
       )}

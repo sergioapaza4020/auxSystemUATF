@@ -27,6 +27,7 @@ beforeEach(() => {
 const session = {
   idAttendanceSession: 7,
   topic: 'Tema anterior',
+  activity: 'Actividad anterior',
   mode: 'GEOLOCATION_QR',
   state: 'CLOSED',
 } as IAttendanceSession;
@@ -57,8 +58,25 @@ describe('session topic metadata editor', () => {
     input(h.render()).onChange?.({ target: { value } } as React.ChangeEvent<HTMLInputElement>);
     expect(mocks.update).not.toHaveBeenCalled();
     await button(h.render()).onClick?.({} as React.MouseEvent<HTMLButtonElement>);
-    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(7, expected);
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(7, expected, undefined, {
+      topic: 'Tema anterior',
+      activity: 'Actividad anterior',
+    });
     expect(h.saved).toHaveBeenCalledOnce();
+    h.unmount();
+  });
+
+  it('preserves the topic when only the activity changes and sends the expected snapshot', async () => {
+    const h = setup();
+    const fields = elements<React.ComponentProps<typeof TextField>>(h.render(), TextField);
+
+    fields[1].props.onChange?.({ target: { value: 'Actividad nueva' } } as React.ChangeEvent<HTMLInputElement>);
+    await button(h.render()).onClick?.({} as React.MouseEvent<HTMLButtonElement>);
+
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith(7, undefined, 'Actividad nueva', {
+      topic: 'Tema anterior',
+      activity: 'Actividad anterior',
+    });
     h.unmount();
   });
   it('blocks oversized values, synchronously prevents double saves and retains errors', async () => {

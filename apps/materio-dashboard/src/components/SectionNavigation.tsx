@@ -42,10 +42,12 @@ export default function SectionNavigation({
   label,
   items,
   scrollable = false,
+  actions,
 }: {
   label: string;
   items: readonly SectionItem[];
   scrollable?: boolean;
+  actions?: ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
   const destination = useRef<{ section: HTMLElement; sectionTop: number; top: number; arrived: boolean } | null>(null);
@@ -159,6 +161,36 @@ export default function SectionNavigation({
     if (!arrived) (root ?? window).scrollTo({ top, behavior });
   }
 
+  const hasActions = actions !== undefined && actions !== null;
+
+  const navigationItems = items.map(({ id, label: itemLabel, icon }) => (
+    <ButtonBase
+      key={id}
+      component='a'
+      href={`#${id}`}
+      aria-current={active === id ? 'location' : undefined}
+      onClick={(event) => goTo(event, id)}
+      sx={{
+        gap: 1,
+        minHeight: 48,
+        maxWidth: '100%',
+        flexShrink: scrollable ? 0 : undefined,
+        px: { xs: 2, sm: 4 },
+        py: 1,
+        color: 'text.secondary',
+        typography: 'button',
+        overflowWrap: 'anywhere',
+        borderBottom: '2px solid transparent',
+        '&[aria-current]': { color: 'primary.main', borderColor: 'primary.main' },
+        '&:hover': { bgcolor: 'action.hover' },
+        '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: -2 },
+      }}
+    >
+      {icon}
+      <span>{itemLabel}</span>
+    </ButtonBase>
+  ));
+
   return (
     <Box
       component='nav'
@@ -172,38 +204,47 @@ export default function SectionNavigation({
         borderBottom: 1,
         borderColor: 'divider',
         display: 'flex',
-        flexWrap: scrollable ? 'nowrap' : 'wrap',
-        overflowX: scrollable ? 'auto' : undefined,
+        flexDirection: hasActions ? { xs: 'column', sm: 'row' } : undefined,
+        flexWrap: hasActions || scrollable ? 'nowrap' : 'wrap',
+        overflowX: scrollable && !hasActions ? 'auto' : undefined,
         minWidth: 0,
       }}
     >
-      {items.map(({ id, label: itemLabel, icon }) => (
-        <ButtonBase
-          key={id}
-          component='a'
-          href={`#${id}`}
-          aria-current={active === id ? 'location' : undefined}
-          onClick={(event) => goTo(event, id)}
-          sx={{
-            gap: 1,
-            minHeight: 48,
-            maxWidth: '100%',
-            flexShrink: scrollable ? 0 : undefined,
-            px: { xs: 2, sm: 4 },
-            py: 1,
-            color: 'text.secondary',
-            typography: 'button',
-            overflowWrap: 'anywhere',
-            borderBottom: '2px solid transparent',
-            '&[aria-current]': { color: 'primary.main', borderColor: 'primary.main' },
-            '&:hover': { bgcolor: 'action.hover' },
-            '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: -2 },
-          }}
-        >
-          {icon}
-          <span>{itemLabel}</span>
-        </ButtonBase>
-      ))}
+      {hasActions ? (
+        <>
+          <Box
+            data-section-navigation-items
+            sx={{
+              display: 'flex',
+              flex: 1,
+              minWidth: 0,
+              flexWrap: scrollable ? 'nowrap' : 'wrap',
+              overflowX: scrollable ? 'auto' : undefined,
+            }}
+          >
+            {navigationItems}
+          </Box>
+          <Box
+            data-section-navigation-actions
+            sx={{
+              display: 'flex',
+              flexShrink: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+              px: 2,
+              py: 1,
+              borderTop: { xs: 1, sm: 0 },
+              borderLeft: { xs: 0, sm: 1 },
+              borderColor: 'divider',
+              bgcolor: 'background.default',
+            }}
+          >
+            {actions}
+          </Box>
+        </>
+      ) : (
+        navigationItems
+      )}
     </Box>
   );
 }

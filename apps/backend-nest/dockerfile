@@ -1,6 +1,7 @@
 FROM node:24-alpine
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 WORKDIR /app
 
 RUN corepack enable && \
@@ -15,6 +16,11 @@ COPY ../../package.json ../../pnpm-lock.yaml ../../pnpm-workspace.yaml ./
 COPY ../../apps ./apps
 COPY ../../packages ./packages
 >>>>>>> test
+=======
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps ./apps
+COPY packages ./packages
+>>>>>>> dev
 
 RUN pnpm install --frozen-lockfile
 
@@ -23,8 +29,13 @@ RUN pnpm --filter aux-system-uatf-backend build
 RUN pnpm --filter aux-system-uatf-backend worker:build
 
 WORKDIR /app/apps/backend-nest
+<<<<<<< HEAD
 
 ENV NODE_ENV=production
+=======
+RUN pnpm build && pnpm reports:check-assets
+RUN pnpm worker:build
+>>>>>>> dev
 
 EXPOSE 3001
 

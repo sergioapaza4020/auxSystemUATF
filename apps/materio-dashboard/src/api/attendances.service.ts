@@ -30,6 +30,7 @@ import type {
 
 export interface IAttendanceSessionCreate {
   topic?: string | null;
+  activity?: string | null;
   enrollmentId: number;
   date: string;
   mode?: AttendanceSessionMode;
@@ -246,6 +247,19 @@ export const checkInCombined = async (
     )
   ).data.data;
 
-export const updateAttendanceSessionTopic = async (idSession: number, topic: string | null) =>
-  (await instance.patch<{ data: IAttendanceLifecycle }>(`/attendances/sessions/${idSession}/topic`, { topic })).data
-    .data;
+export const updateAttendanceSessionTopic = async (
+  idSession: number,
+  topic?: string | null,
+  activity?: string | null,
+  expected?: { topic: string | null; activity: string | null },
+) =>
+  (
+    await instance.patch<{ data: IAttendanceLifecycle & { idAttendanceSession: number } }>(
+      `/attendances/sessions/${idSession}/topic`,
+      {
+        ...(topic !== undefined ? { topic } : {}),
+        ...(activity !== undefined ? { activity } : {}),
+        ...(expected ? { expectedTopic: expected.topic, expectedActivity: expected.activity } : {}),
+      },
+    )
+  ).data.data;

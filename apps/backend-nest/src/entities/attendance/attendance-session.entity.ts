@@ -94,6 +94,9 @@ export class AttendanceSession extends BaseEntity {
   @Column({ type: 'varchar', length: 255, nullable: true })
   topic: string | null;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  activity: string | null;
+
   @Column({ name: 'date', type: 'date' })
   date: Date;
 

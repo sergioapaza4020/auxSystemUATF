@@ -115,14 +115,17 @@ describePostgres('Complete migration history on isolated PostgreSQL', () => {
       expect(await source.query('SELECT name FROM migrations')).toHaveLength(applied.length);
       source.migrations.pop();
       expect(await source.runMigrations({ transaction: 'each' })).toEqual([]);
-      await revertReviewedMigration(source);
-      await revertReviewedMigration(source);
-      await revertReviewedMigration(source);
-      await revertReviewedMigration(source);
-      await revertReviewedMigration(source);
-      await expect(revertReviewedMigration(source)).rejects.toThrow('ROLLBACK_BLOCKED:');
-      expect(await source.query('SELECT name FROM migrations')).toHaveLength(applied.length - 5);
-      expect(await source.runMigrations({ transaction: 'each' })).toHaveLength(5);
+      await expect(revertReviewedMigration(source)).rejects.toThrow(
+        'ROLLBACK_BLOCKED: AddAttendanceSessionActivity1796227200000',
+      );
+      expect(
+        await source.query(
+          `SELECT column_name FROM information_schema.columns
+           WHERE table_schema = 'public' AND table_name = 'attendance_sessions'
+             AND column_name = 'activity'`,
+        ),
+      ).toEqual([{ column_name: 'activity' }]);
+      expect(await source.query('SELECT name FROM migrations')).toHaveLength(applied.length);
     } finally {
       await database.close();
     }
