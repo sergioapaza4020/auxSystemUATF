@@ -24,13 +24,14 @@ export function AttendanceCreateDialog({
   creating = false,
 }: {
   onClose: () => void;
-  onCreate: (mode: AttendanceSessionMode, date?: string, topic?: string | null) => void;
+  onCreate: (mode: AttendanceSessionMode, date?: string, topic?: string | null, activity?: string | null) => void;
   initialDate: string;
   creating?: boolean;
 }) {
   const [mode, setMode] = useState<AttendanceSessionMode>('GEOLOCATION_QR');
   const [date, setDate] = useState(initialDate);
   const [topic, setTopic] = useState('');
+  const [activity, setActivity] = useState('');
 
   const today = attendanceToday();
   const past = !!date && date < today;
@@ -106,6 +107,17 @@ export function AttendanceCreateDialog({
           onChange={(event) => setTopic(event.target.value)}
           sx={{ mt: 2 }}
         />
+        <TextField
+          fullWidth
+          label='Actividad desarrollada'
+          placeholder='Ej.: Introducción a Git'
+          value={activity}
+          disabled={creating}
+          inputProps={{ maxLength: 255 }}
+          error={[...activity.trim()].length > 255}
+          onChange={(event) => setActivity(event.target.value)}
+          sx={{ mt: 2 }}
+        />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={creating}>
@@ -113,10 +125,15 @@ export function AttendanceCreateDialog({
         </Button>
         <Button
           variant='contained'
-          disabled={!date || past || creating || [...topic.trim()].length > 255}
+          disabled={!date || past || creating || [...topic.trim()].length > 255 || [...activity.trim()].length > 255}
           onClick={() => {
-            if (date && date >= attendanceToday() && [...topic.trim()].length <= 255) {
-              if (topic.trim()) onCreate(mode, date, topic.trim());
+            if (
+              date &&
+              date >= attendanceToday() &&
+              [...topic.trim()].length <= 255 &&
+              [...activity.trim()].length <= 255
+            ) {
+              if (topic.trim() || activity.trim()) onCreate(mode, date, topic.trim() || null, activity.trim() || null);
               else onCreate(mode, date);
             }
           }}

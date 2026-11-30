@@ -20,6 +20,14 @@ export class CareersService {
     });
   }
 
+  getReportOptions() {
+    return this.careerRepository.find({
+      where: statusFilter(RecordStatus.ACTIVE),
+      select: { idCareer: true, name: true },
+      order: { name: 'ASC', idCareer: 'ASC' },
+    });
+  }
+
   async create(careerCreateDto: CareerCreateDto, authorId: number): Promise<Career> {
     const career = await this.careerRepository.findOne({ where: { name: careerCreateDto.name } });
     if (career) throw new BadRequestException('Ya existe una carrera con estos datos.');

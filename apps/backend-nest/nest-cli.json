@@ -4,7 +4,7 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": ["core/mail/assets/logo.png"],
+    "assets": ["core/mail/assets/logo.png", "core/reports/templates/*.docx"],
     "watchAssets": true
   }
 }

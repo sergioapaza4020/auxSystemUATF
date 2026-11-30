@@ -7,6 +7,7 @@ export interface StudentGradeSummaryDto {
       name: string;
       percentage: number;
       maximumScore: number;
+      permissionWeight: number;
     }[];
   } | null;
   students: {

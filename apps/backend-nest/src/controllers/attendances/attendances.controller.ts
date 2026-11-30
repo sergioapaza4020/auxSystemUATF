@@ -1,4 +1,4 @@
-import { AttendanceSessionTopicDto } from 'src/dtos/attendances/attendance-session-topic.dto';
+import { AttendanceSessionTopicUpdateDto } from 'src/dtos/attendances/attendance-session-topic-update.dto';
 import { BadRequestException } from '@nestjs/common';
 import { AttendanceOpenNowDto } from 'src/dtos/attendances/attendance-open-now.dto';
 import { AttendanceSessionMode } from '@common/enums/attendanceSessionMode';
@@ -251,7 +251,7 @@ export class AttendancesController {
     @Req() request: Request,
   ) {
     if (dto.mode === AttendanceSessionMode.GEOLOCATION_QR)
-      this.strictQrBody(request, ['enrollmentId', 'date', 'mode', 'topic']);
+      this.strictQrBody(request, ['enrollmentId', 'date', 'mode', 'topic', 'activity']);
     const session = await this.attendancesService.createSession(user.idUser, dto);
     return { ...session, ...attendanceSessionResponse(session, new Date()) };
   }
@@ -365,7 +365,7 @@ export class AttendancesController {
   updateSessionTopic(
     @CurrentUser() user: JwtPayload,
     @Param('idSession', ParseIntPipe) idSession: number,
-    @Body() dto: AttendanceSessionTopicDto,
+    @Body() dto: AttendanceSessionTopicUpdateDto,
     @Req() request: Request,
   ) {
     const body: unknown = request.body;
@@ -373,9 +373,11 @@ export class AttendancesController {
       !body ||
       typeof body !== 'object' ||
       Array.isArray(body) ||
-      Object.keys(body).some((key) => key !== 'topic')
+      Object.keys(body).some(
+        (key) => !['topic', 'activity', 'expectedTopic', 'expectedActivity'].includes(key),
+      )
     )
-      throw new BadRequestException('Solo se admite el tema de la clase.');
+      throw new BadRequestException('Solo se admiten el tema y la actividad de la clase.');
     return this.attendancesService.updateSessionTopic(user.idUser, idSession, dto);
   }
 

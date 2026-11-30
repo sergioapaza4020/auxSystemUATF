@@ -192,7 +192,7 @@ export function useAttendances(idEnrollment: number | null) {
   );
 
   const createSession = useCallback(
-    async (date: string, mode?: AttendanceSessionMode, topic?: string | null) => {
+    async (date: string, mode?: AttendanceSessionMode, topic?: string | null, activity?: string | null) => {
       if (!idEnrollment) {
         throw new Error('No se encontró la matrícula del auxiliar.');
       }
@@ -205,6 +205,7 @@ export function useAttendances(idEnrollment: number | null) {
           date,
           ...(mode ? { mode } : {}),
           ...(topic !== undefined ? { topic } : {}),
+          ...(activity !== undefined ? { activity } : {}),
         });
 
         try {

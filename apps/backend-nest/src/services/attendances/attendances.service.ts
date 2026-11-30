@@ -1,4 +1,5 @@
 import { AttendanceSessionTopicDto } from 'src/dtos/attendances/attendance-session-topic.dto';
+import { AttendanceSessionTopicUpdateDto } from 'src/dtos/attendances/attendance-session-topic-update.dto';
 import { attendanceImportDateError } from '@common/utils/attendance-import-period';
 import { BulkOperation } from 'src/entities/bulk-operations/bulk-operation.entity';
 import { BulkOperationStatus, BulkOperationType } from '@common/enums/bulk-operation';
@@ -1033,6 +1034,7 @@ export class AttendancesService {
 
     const session = repository.create({
       topic: this.sessionTopic(dto.topic) ?? null,
+      activity: this.sessionText(dto.activity) ?? null,
       assistantEnrollment,
       date: dto.date as unknown as Date,
       ...(dto.mode !== undefined && isSelfRegistrationMode(dto.mode)
@@ -1757,8 +1759,20 @@ export class AttendancesService {
     return dto.topic;
   }
 
-  async updateSessionTopic(idUser: number, idSession: number, dto: AttendanceSessionTopicDto) {
+  private sessionText(value: unknown): string | null | undefined {
+    const dto = plainToInstance(AttendanceSessionTopicDto, { activity: value });
+    if (validateSync(dto).length)
+      throw new BadRequestException('La actividad debe ser texto de hasta 255 caracteres.');
+    return dto.activity;
+  }
+
+  async updateSessionTopic(
+    idUser: number,
+    idSession: number,
+    dto: AttendanceSessionTopicUpdateDto,
+  ) {
     const topic = this.sessionTopic(dto.topic);
+    const activity = this.sessionText(dto.activity);
     await this.getSession(idUser, idSession, false, true);
     return this.attendanceSessionRepository.manager.transaction(async (manager) => {
       const repository = manager.getRepository(AttendanceSession);
@@ -1772,12 +1786,23 @@ export class AttendancesService {
       // Metadata correction may prepare historical reports; it does not reopen an inactive semester.
       if (!owner.user.isActive || !owner.course?.isActive || !owner.semester)
         throw new ForbiddenException('Contexto académico no autorizado');
+      if (
+        (dto.expectedTopic !== undefined &&
+          dto.expectedTopic !== (session.topic?.trim() || null)) ||
+        (dto.expectedActivity !== undefined &&
+          dto.expectedActivity !== (session.activity?.trim() || null))
+      )
+        throw new ConflictException('SESSION_METADATA_VERSION_CONFLICT');
       const now = new Date();
       if (getAttendanceSessionState(session, now) === State.CANCELLED)
         throw new ConflictException('SESSION_CANCELLED');
       if (topic !== undefined) {
         await repository.update({ idAttendanceSession: idSession }, { topic });
         session.topic = topic;
+      }
+      if (activity !== undefined) {
+        await repository.update({ idAttendanceSession: idSession }, { activity });
+        session.activity = activity;
       }
       return attendanceSessionResponse(session, now);
     });
@@ -1791,6 +1816,8 @@ export class AttendancesService {
       throw new ForbiddenException('La evidencia de ubicación o código QR no se puede reemplazar.');
     const session = owned;
     session.date = dto.date as unknown as Date;
+    if (dto.topic !== undefined) session.topic = this.sessionTopic(dto.topic) ?? null;
+    if (dto.activity !== undefined) session.activity = this.sessionText(dto.activity) ?? null;
     return this.attendanceSessionRepository.save(session);
   }
 

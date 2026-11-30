@@ -24,6 +24,7 @@ type DateFieldProps = Pick<
   value: string;
   minDate?: string;
   onChange: (value: string) => void;
+  onValidityChange?: (valid: boolean) => void;
 };
 
 const calendarSx: SxProps<Theme> = (theme) => ({
@@ -66,7 +67,7 @@ const daySx: SxProps<Theme> = {
   '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
 };
 
-export function DateField({ value, onChange, minDate, ...fieldProps }: DateFieldProps) {
+export function DateField({ value, onChange, minDate, onValidityChange, ...fieldProps }: DateFieldProps) {
   const [draft, setDraft] = useState<Dayjs | null>(() => (value ? dayjs(value, 'YYYY-MM-DD', true) : null));
 
   useEffect(() => {
@@ -83,6 +84,7 @@ export function DateField({ value, onChange, minDate, ...fieldProps }: DateField
         label={fieldProps.label}
         disabled={fieldProps.disabled}
         value={draft}
+        onError={(error) => onValidityChange?.(error === null)}
         onChange={(next: Dayjs | null) => {
           setDraft(next);
 

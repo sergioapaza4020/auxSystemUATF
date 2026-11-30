@@ -569,7 +569,7 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
       f.api.saveAttendances(f.id, f.sessionId, {
         attendances: [{ enrollmentId: 12, status: AttendanceStatus.ABSENT }],
       }),
-    ).rejects.toThrow('No se puede sobrescribir evidencia');
+    ).rejects.toThrow('La evidencia de ubicación o código QR no se puede reemplazar.');
     const [stored] = await queryRows(
       'SELECT registration_method, id_marked_by FROM attendances WHERE id_attendance_session = $1',
       [f.sessionId],

@@ -14,7 +14,7 @@ export class EmailChangeRequest {
   idUser: number;
 
   @ManyToOne(() => User, { onDelete: 'CASCADE', nullable: false })
-  @JoinColumn({ name: 'id_user' })
+  @JoinColumn({ name: 'id_user', foreignKeyConstraintName: 'email_change_requests_id_user_fkey' })
   user: User;
 
   @Column({ name: 'id_session', type: 'integer' })

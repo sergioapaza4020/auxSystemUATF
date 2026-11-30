@@ -106,6 +106,7 @@ describe('Attendance compatibility and protected mutation boundary', () => {
       assistantEnrollment: f.session.assistantEnrollment,
       date,
       topic: null,
+      activity: null,
     });
   });
 

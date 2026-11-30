@@ -5,13 +5,15 @@ import type { ReactNode } from 'react';
 
 import { useRouter } from 'next/navigation';
 
-import { Box, Grid, Stack } from '@mui/material';
+import { Box, Button, Grid, Stack } from '@mui/material';
 
+import Link from '@/components/Link';
 import SectionNavigation from '@/components/SectionNavigation';
 
 import type { IEnrollment } from '@/interfaces/enrollments/enrollment.interface';
 import type { IEnrollmentStudent } from '@/interfaces/enrollments/enrollment-student.interface';
 import type { IGrade } from '@/interfaces/grades/grade.interface';
+import { REPORT_PERMISSION } from '@/interfaces/reports/report.interface';
 import type {
   IAssistantGradeScheme,
   IAssistantGradeSchemeCreate,
@@ -127,6 +129,16 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
   return (
     <Stack spacing={3}>
       <EnrollmentHeader enrollment={enrollment} />
+      {isAssistant && hasPermission(user, REPORT_PERMISSION) && (
+        <Button
+          component={Link}
+          href={`/dashboard/enrollments/${enrollment.idEnrollment}/reports`}
+          variant='outlined'
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          Preparar informe semestral
+        </Button>
+      )}
       {isAssistant && <SectionNavigation label='Secciones de la matrícula' items={assistantSections} scrollable />}
 
       <Grid container spacing={isAssistant ? 0 : 3}>
