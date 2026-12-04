@@ -1,3 +1,5 @@
+import { AuditService } from 'src/services/audit/audit.service';
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
 import { ConflictException, INestApplication, UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { PassportModule } from '@nestjs/passport';
@@ -205,6 +207,7 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       ],
       providers: [
         AuthService,
+        AuditService,
         UsersService,
         SessionsService,
         ProfileAvatarService,
@@ -323,6 +326,24 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
     const { proof } = (verified.body as { data: { proof: string } }).data;
     const nextPassword = 'Administrativa-8!';
     await recovery('reset').send({ id, proof, password: nextPassword }).expect(200);
+    const audit = await database.source.getRepository(AuditLog).findBy({
+      entityType: 'PASSWORD_RECOVERY',
+      entityId: String(target.idUser),
+    });
+    const reservation = audit.find((event) => event.action === 'CREATE');
+    const consumption = audit.find((event) => event.action === 'UPDATE');
+    expect(audit).toHaveLength(2);
+    expect(reservation).toMatchObject({ actorId: admin.idUser, after: { reserved: true } });
+    expect(consumption).toMatchObject({
+      actorId: target.idUser,
+      before: { consumed: false },
+      after: { consumed: true },
+      correlationId: reservation?.correlationId,
+    });
+    expect(reservation?.correlationId).not.toBe(id);
+    const evidence = JSON.stringify(audit);
+    for (const secret of [id, proof, nextPassword]) expect(evidence).not.toContain(secret);
+
     await checkAccess(before.accessToken).expect(401);
     await post('refresh').send({ refreshToken: before.refreshToken }).expect(401);
     await post('login').send({ username: target.username, password }).expect(401);

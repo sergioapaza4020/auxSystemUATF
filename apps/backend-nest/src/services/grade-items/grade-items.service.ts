@@ -6,12 +6,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { GradeItemCreateDto } from 'src/dtos/grade-items/grade-items.dto';
 import { GradeItem } from 'src/entities/grade-items/grade-items.entity';
 import { Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { evaluationName, recordEvaluation } from '../grade-schemes/evaluation-audit';
 
 @Injectable()
 export class GradeItemsService {
   constructor(
     @InjectRepository(GradeItem)
     private readonly gradeItemRepository: Repository<GradeItem>,
+    private readonly audit: AuditService,
   ) {}
 
   async getAll(status: RecordStatus = RecordStatus.ACTIVE): Promise<GradeItem[]> {
@@ -21,18 +24,24 @@ export class GradeItemsService {
   }
 
   async create(gradeItemCreateDto: GradeItemCreateDto, authorId: number) {
-    const GradeItem = await this.gradeItemRepository.findOne({
-      where: { name: gradeItemCreateDto.name },
+    return this.gradeItemRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(GradeItem);
+      if (await repository.findOne({ where: { name: gradeItemCreateDto.name } }))
+        throw new BadRequestException('Ya existe un criterio de calificación con estos datos.');
+      const created = await repository.save(
+        repository.create({ name: gradeItemCreateDto.name, createdBy: authorId }),
+      );
+      const persisted = await repository.findOneOrFail({
+        where: { idGradeItem: created.idGradeItem },
+      });
+      await recordEvaluation(this.audit, manager, authorId, {
+        entityType: 'GRADE_ITEM',
+        entityId: persisted.idGradeItem,
+        before: null,
+        after: { ...evaluationName(persisted.name), isActive: persisted.isActive },
+      });
+      return created;
     });
-    if (GradeItem)
-      throw new BadRequestException('Ya existe un criterio de calificación con estos datos.');
-
-    const GradeItemCreated = this.gradeItemRepository.create({
-      name: gradeItemCreateDto.name,
-      createdBy: authorId,
-    });
-    GradeItemCreated.createdBy = authorId;
-    return this.gradeItemRepository.save(GradeItemCreated);
   }
 
   async getOneById(idGradeItem: number): Promise<GradeItem | null> {
@@ -47,37 +56,48 @@ export class GradeItemsService {
     });
   }
 
-  async delete(idGradeItem: number) {
-    const GradeItem = await this.gradeItemRepository.findOne({
-      where: { idGradeItem, isActive: true },
-    });
-    if (!GradeItem) throw new BadRequestException('No encontramos el criterio de calificación.');
-    GradeItem.isActive = false;
-    return this.gradeItemRepository.save(GradeItem);
+  delete(idGradeItem: number, actorId: number) {
+    return this.change(idGradeItem, actorId, true, { isActive: false });
   }
 
-  async reactivate(idGradeItem: number) {
-    const GradeItem = await this.gradeItemRepository.findOne({
-      where: { idGradeItem, isActive: false },
-    });
-    if (!GradeItem) throw new BadRequestException('No encontramos el criterio de calificación.');
-    GradeItem.isActive = true;
-    return await this.gradeItemRepository.save(GradeItem);
+  reactivate(idGradeItem: number, actorId: number) {
+    return this.change(idGradeItem, actorId, false, { isActive: true });
   }
 
-  async update(idGradeItem: number, dto: GradeItemUpdateDto) {
-    const record = await this.gradeItemRepository.findOne({
-      where: { idGradeItem, isActive: true },
-    });
-    if (!record) throw new BadRequestException('No encontramos el criterio de calificación.');
-    const name = dto.name;
-    if (name !== undefined) {
-      const duplicate = await this.gradeItemRepository.findOne({ where: { name } });
-      if (duplicate && duplicate.idGradeItem !== idGradeItem)
-        throw new BadRequestException('Ya existe un criterio de calificación con estos datos.');
-    }
+  update(idGradeItem: number, dto: GradeItemUpdateDto, actorId: number) {
+    return this.change(idGradeItem, actorId, true, dto);
+  }
 
-    this.gradeItemRepository.merge(record, dto, name === undefined ? {} : { name });
-    return this.gradeItemRepository.save(record);
+  private async change(
+    idGradeItem: number,
+    actorId: number,
+    isActive: boolean,
+    changes: GradeItemUpdateDto & { isActive?: boolean },
+  ) {
+    return this.gradeItemRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(GradeItem);
+      const record = await repository.findOne({
+        where: { idGradeItem, isActive },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!record) throw new BadRequestException('No encontramos el criterio de calificación.');
+      const before = { ...evaluationName(record.name), isActive: record.isActive };
+      const { name } = changes;
+      if (name !== undefined) {
+        const duplicate = await repository.findOne({ where: { name } });
+        if (duplicate && duplicate.idGradeItem !== idGradeItem)
+          throw new BadRequestException('Ya existe un criterio de calificación con estos datos.');
+      }
+      repository.merge(record, changes, name === undefined ? {} : { name });
+      const saved = await repository.save(record);
+      const persisted = await repository.findOneOrFail({ where: { idGradeItem } });
+      await recordEvaluation(this.audit, manager, actorId, {
+        entityType: 'GRADE_ITEM',
+        entityId: idGradeItem,
+        before,
+        after: { ...evaluationName(persisted.name), isActive: persisted.isActive },
+      });
+      return saved;
+    });
   }
 }

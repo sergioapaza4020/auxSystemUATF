@@ -1,3 +1,5 @@
+import { AttendanceSessionMode } from '@common/enums/attendanceSessionMode';
+import { AuditService } from './audit/audit.service';
 import { BadRequestException, ConflictException, ForbiddenException, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -52,6 +54,7 @@ function repositoryMock() {
       return target;
     }),
     save: jest.fn((data: object) => Promise.resolve(data)),
+    findOneBy: jest.fn(),
     update: jest.fn().mockResolvedValue({ affected: 1 }),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
     manager: { getRepository: jest.fn(), transaction: jest.fn() },
@@ -101,6 +104,7 @@ describe('CRUD service behavior', () => {
         CareersService,
         CoursesService,
         GradeItemsService,
+        { provide: AuditService, useValue: { record: jest.fn(), recordMany: jest.fn() } },
         PermissionsService,
         SemestersService,
         UsersService,
@@ -110,7 +114,7 @@ describe('CRUD service behavior', () => {
         AttendanceQrTokenService,
         { provide: RolesService, useValue: roles },
         { provide: BulkOperationsService, useValue: {} },
-        { provide: DataSource, useValue: {} },
+        { provide: DataSource, useValue: { transaction: repo(GradeScheme).manager.transaction } },
         ...entities.map((entity) => ({
           provide: getRepositoryToken(entity),
           useValue: repo(entity),
@@ -244,6 +248,11 @@ describe('CRUD service behavior', () => {
   });
 
   it('checks the submitted grade item name and saves it', async () => {
+    repo(GradeItem).findOneOrFail.mockResolvedValue({
+      idGradeItem: 1,
+      name: 'Exam',
+      isActive: true,
+    });
     await items.create({ name: 'Exam' }, 10);
     expect(repo(GradeItem).findOne).toHaveBeenCalledWith({ where: { name: 'Exam' } });
     expect(repo(GradeItem).save).toHaveBeenCalledWith({ name: 'Exam', createdBy: 10 });
@@ -253,7 +262,12 @@ describe('CRUD service behavior', () => {
     repo(GradeItem)
       .findOne.mockResolvedValueOnce({ idGradeItem: 1, name: 'Old' })
       .mockResolvedValueOnce(null);
-    await items.update(1, { name: 'Exam' });
+    repo(GradeItem).findOneOrFail.mockResolvedValue({
+      idGradeItem: 1,
+      name: 'Exam',
+      isActive: true,
+    });
+    await items.update(1, { name: 'Exam' }, 10);
     expect(repo(GradeItem).save).toHaveBeenCalledWith({ idGradeItem: 1, name: 'Exam' });
   });
 
@@ -433,11 +447,12 @@ describe('CRUD service behavior', () => {
 
   it('requires ownership and an active assistant enrollment when deleting a scheme', async () => {
     repo(GradeScheme).findOne.mockResolvedValue({ idGradeScheme: 1, isActive: true });
+    repo(GradeScheme).findOneOrFail.mockResolvedValue({ idGradeScheme: 1, isActive: true });
     await schemes.delete(7, 1);
     expect(repo(GradeScheme).findOne).toHaveBeenCalledWith({
+      lock: { mode: 'pessimistic_write', tables: ['grade_schemes'] },
       where: {
         idGradeScheme: 1,
-        isActive: true,
         assistantEnrollment: {
           user: { idUser: 7 },
           role: CourseRelations.ASSISTANT,
@@ -457,22 +472,22 @@ describe('CRUD service behavior', () => {
   });
 
   it('changes only the selected session when its date is already used by the same assistant', async () => {
-    repo(AttendanceSession)
-      .findOne.mockResolvedValueOnce({
-        idAttendanceSession: 1,
-        assistantEnrollment: {
-          idEnrollment: 3,
-          user: { idUser: 7 },
-          isActive: true,
-          role: CourseRelations.ASSISTANT,
-        },
-      })
-      .mockResolvedValueOnce({ idAttendanceSession: 2 });
+    repo(AttendanceSession).findOne.mockResolvedValue({
+      idAttendanceSession: 1,
+      mode: AttendanceSessionMode.MANUAL,
+      date: '2026-09-24',
+      assistantEnrollment: {
+        idEnrollment: 3,
+        user: { idUser: 7 },
+        isActive: true,
+        role: CourseRelations.ASSISTANT,
+      },
+    });
     await expect(attendances.updateSession(7, 1, { date: '2026-09-25' })).resolves.toMatchObject({
       idAttendanceSession: 1,
       date: '2026-09-25',
     });
-    expect(repo(AttendanceSession).findOne).toHaveBeenCalledTimes(1);
+    expect(repo(AttendanceSession).findOne).toHaveBeenCalledTimes(3);
     expect(repo(AttendanceSession).save).toHaveBeenCalledWith(
       expect.objectContaining({ idAttendanceSession: 1, date: '2026-09-25' }),
     );
@@ -480,7 +495,15 @@ describe('CRUD service behavior', () => {
 
   it('deletes session attendance records and their parent inside one transaction', async () => {
     repo(AttendanceSession).findOne.mockResolvedValue({
-      assistantEnrollment: { user: { idUser: 7 }, isActive: true, role: CourseRelations.ASSISTANT },
+      idAttendanceSession: 1,
+      mode: AttendanceSessionMode.MANUAL,
+      date: '2026-09-24',
+      assistantEnrollment: {
+        idEnrollment: 3,
+        user: { idUser: 7 },
+        isActive: true,
+        role: CourseRelations.ASSISTANT,
+      },
     });
     const manager = { getRepository: jest.fn((entity: Type<unknown>) => repo(entity)) };
     repo(AttendanceSession).manager.transaction.mockImplementation(
@@ -495,8 +518,17 @@ describe('CRUD service behavior', () => {
 
   it('limits individual attendance deletion to the authorized session', async () => {
     repo(AttendanceSession).findOne.mockResolvedValue({
-      assistantEnrollment: { user: { idUser: 7 }, isActive: true, role: CourseRelations.ASSISTANT },
+      idAttendanceSession: 1,
+      mode: AttendanceSessionMode.MANUAL,
+      date: '2026-09-24',
+      assistantEnrollment: {
+        idEnrollment: 3,
+        user: { idUser: 7 },
+        isActive: true,
+        role: CourseRelations.ASSISTANT,
+      },
     });
+    repo(Attendance).findOneBy.mockResolvedValue({ idAttendance: 1 });
     await attendances.deleteAttendance(7, 1, 5);
     expect(repo(Attendance).delete).toHaveBeenCalledWith({
       attendanceSession: { idAttendanceSession: 1 },

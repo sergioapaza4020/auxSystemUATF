@@ -85,7 +85,9 @@ describe('Vertical navigation sections and permissions', () => {
       expect(html).toContain('href="/dashboard"');
       expect(html.includes('aria-label="Superadministración"')).toBe(superSection);
       expect(html.includes('aria-label="Administración"')).toBe(adminSection);
-      expect(sectionLinks(html, 'Superadministración')).toEqual(superSection ? superItems.map(([, href]) => href) : []);
+      expect(sectionLinks(html, 'Superadministración')).toEqual(
+        superSection ? ['/dashboard/super-admin/audit', ...superItems.map(([, href]) => href)] : [],
+      );
       expect(sectionLinks(html, 'Administración')).toEqual(adminSection ? adminItems.map(([, href]) => href) : []);
 
       if (!superSection && !adminSection) {
@@ -147,10 +149,19 @@ describe('Vertical navigation sections and permissions', () => {
 
     expect([...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([
       '/dashboard',
+      '/dashboard/super-admin/audit',
       ...items.map(([, href]) => href),
     ]);
-    expect(sectionLinks(html, 'Superadministración')).toEqual(superItems.map(([, href]) => href));
+    expect(sectionLinks(html, 'Superadministración')).toEqual([
+      '/dashboard/super-admin/audit',
+      ...superItems.map(([, href]) => href),
+    ]);
     expect(sectionLinks(html, 'Administración')).toEqual(adminItems.map(([, href]) => href));
+  });
+
+  it('requires the console role even when another role has the audit permission', () => {
+    expect(renderMenu(['audit-log.read'], ['ADMIN'])).not.toContain('/super-admin/audit');
+    expect(renderMenu([], ['SUPERADMIN'])).toContain('/super-admin/audit');
   });
 
   it('does not infer administration access for a custom role with all permissions', () => {

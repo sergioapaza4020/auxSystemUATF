@@ -6,7 +6,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CourseCreateDto } from 'src/dtos/courses/courses.dto';
 import { Course } from 'src/entities/courses/courses.entity';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 @Injectable()
 export class CoursesService {
@@ -64,8 +64,8 @@ export class CoursesService {
     });
   }
 
-  async getOneByCode(code: string): Promise<Course | null> {
-    return this.courseRepository.findOne({
+  async getOneByCode(code: string, manager?: EntityManager): Promise<Course | null> {
+    return (manager?.getRepository(Course) ?? this.courseRepository).findOne({
       where: { code, isActive: true },
     });
   }

@@ -1,28 +1,15 @@
 'use client';
 
-// React Imports
-import { useEffect, useState } from 'react';
-
 // MUI Imports
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
-// API Imports
-import { getMyEnrollments } from '@/api/enrollments.service';
-
-// Hooks Imports
-import { useAuth } from '@/hooks/useAuth';
-import { useSnackbar } from '@/hooks/useSnackbar';
-
-// Type Imports
-import type { IMyEnrollment } from '@/interfaces/enrollments/enrollment.interface';
-
-// Utils Imports
-import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
+import { useMyEnrollments } from '@/hooks/enrollments/useMyEnrollments';
 
 // Enum Imports
 import { UserRole } from '@/enums/userRole';
@@ -31,47 +18,7 @@ import { UserRole } from '@/enums/userRole';
 import { EnrollmentCard } from '@/components/principal/EnrollmentCard';
 
 export function Principal() {
-  const [enrollments, setEnrollments] = useState<IMyEnrollment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const { error: showError } = useSnackbar();
-  const { user, loading: authLoading } = useAuth();
-  const canLoad = !authLoading && !!user;
-
-  useEffect(() => {
-    if (!canLoad) return;
-
-    const controller = new AbortController();
-
-    setLoading(true);
-    setEnrollments([]);
-    setError(null);
-
-    const loadEnrollments = async () => {
-      try {
-        const data = await getMyEnrollments(controller.signal);
-
-        if (!controller.signal.aborted) setEnrollments(data);
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          const message = getApiErrorMessage(error);
-
-          setError(message);
-          showError(message);
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    };
-
-    void loadEnrollments();
-
-    return () => controller.abort();
-  }, [showError, canLoad]);
-
-  const isLoading = authLoading || (canLoad && loading);
-
+  const { enrollments, loading: isLoading, error, canRead: canLoad, retry, user } = useMyEnrollments();
   const studentEnrollments = enrollments.filter((enrollment) => enrollment.role === UserRole.STUDENT);
 
   const assistantEnrollments = enrollments.filter((enrollment) => enrollment.role === UserRole.ASSISTANT);
@@ -266,7 +213,7 @@ export function Principal() {
 
         {/* Loading */}
         {isLoading ? (
-          <Grid container spacing={3}>
+          <Grid container spacing={3} role='status' aria-label='Cargando materias'>
             {[1, 2, 3].map((item) => (
               <Grid item xs={12} sm={6} lg={4} key={item}>
                 <Skeleton
@@ -280,7 +227,9 @@ export function Principal() {
             ))}
           </Grid>
         ) : error || !canLoad ? (
-          <Alert severity='error'>{error ?? 'No se pudo verificar tu sesión.'}</Alert>
+          <Alert severity='error' action={error && <Button onClick={retry}>Reintentar</Button>}>
+            {error ?? (user ? 'No tienes permiso para consultar tus materias.' : 'No se pudo verificar tu sesión.')}
+          </Alert>
         ) : enrollments.length === 0 ? (
           <Alert
             severity='info'

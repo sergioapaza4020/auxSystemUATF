@@ -21,6 +21,7 @@ import {
   DataTableContainer,
   DataTableSurface,
   PaginationTable,
+  StatusChip,
   TableMessageRow,
   TableToolbar,
   TableAction,
@@ -119,7 +120,9 @@ export default function EnrollmentsPage() {
                     {row.semester?.period}-{row.semester?.year}
                   </TableCell>
                   <TableCell>{row.role}</TableCell>
-                  <TableCell>{row.isActive ? 'Activo' : 'Inactivo'}</TableCell>
+                  <TableCell>
+                    <StatusChip active={row.isActive} />
+                  </TableCell>
                   <TableCell>
                     {row.isActive && can('delete') ? (
                       <TableAction

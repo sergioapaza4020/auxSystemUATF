@@ -52,6 +52,7 @@ const VerticalMenu = ({ scrollMenu }: VerticalMenuProps) => {
   const sectionAccess = getMenuSectionAccess(loading ? null : user);
 
   const visible = {
+    audit: !loading && !!user?.roles.includes('SUPERADMIN') && can('audit-log.read'),
     permissions: can('permission.get-all'),
     sessions: can('sessions.get-all'),
     roles: can('role.get-all'),
@@ -66,7 +67,7 @@ const VerticalMenu = ({ scrollMenu }: VerticalMenuProps) => {
   };
 
   const showSuperAdministration =
-    sectionAccess.superAdministration && (visible.permissions || visible.sessions || visible.roles);
+    sectionAccess.superAdministration && (visible.permissions || visible.sessions || visible.roles || visible.audit);
 
   const showAdministration =
     sectionAccess.administration &&
@@ -128,6 +129,11 @@ const VerticalMenu = ({ scrollMenu }: VerticalMenuProps) => {
           {/* SUPER ADMIN */}
           {showSuperAdministration && (
             <MenuSection label='Superadministración'>
+              {visible.audit && (
+                <MenuItem href='/dashboard/super-admin/audit' icon={<i className='ri-history-line' />}>
+                  Auditoría
+                </MenuItem>
+              )}
               {visible.permissions && (
                 <MenuItem href='/dashboard/super-admin/permissions' icon={<i className='ri-key-2-line' />}>
                   Permisos

@@ -10,12 +10,12 @@ import type { IStudentGradeSummary } from '@/interfaces/enrollments/student-grad
 import type { PaginationMeta } from '@/interfaces/apiResponse';
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
 
-export function useEnrollmentStudentsPage(id: number | null, withGrades: boolean, revision?: unknown) {
+export function useEnrollmentStudentsPage(id: number | null, withGrades: boolean) {
   const [query, setQuery] = useState<StudentRosterQuery>({ page: 1, limit: 10, search: '' });
   const [students, setStudents] = useState<IEnrollmentStudent[]>([]);
   const [summary, setSummary] = useState<IStudentGradeSummary | null>(null);
   const [meta, setMeta] = useState<PaginationMeta>({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(id !== null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const request = useRef<AbortController | null>(null);
@@ -81,7 +81,7 @@ export function useEnrollmentStudentsPage(id: number | null, withGrades: boolean
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [id, withGrades, query, revision, retry]);
+  }, [id, withGrades, query, retry]);
 
   return { students, summary, meta, query, loading, error, changeQuery, reload };
 }

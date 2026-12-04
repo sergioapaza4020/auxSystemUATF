@@ -116,8 +116,11 @@ describePostgres('Complete migration history on isolated PostgreSQL', () => {
       source.migrations.pop();
       expect(await source.runMigrations({ transaction: 'each' })).toEqual([]);
       await expect(revertReviewedMigration(source)).rejects.toThrow(
-        'ROLLBACK_BLOCKED: AddAttendanceSessionActivity1796227200000',
+        'ROLLBACK_BLOCKED: TrackAdministrativeRecoveryCorrelation1796313660000',
       );
+      expect(await source.query("SELECT to_regclass('audit_logs') AS name")).toEqual([
+        { name: 'audit_logs' },
+      ]);
       expect(
         await source.query(
           `SELECT column_name FROM information_schema.columns

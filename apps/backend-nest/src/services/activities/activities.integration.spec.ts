@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource, QueryRunner } from 'typeorm';
@@ -71,9 +72,11 @@ databaseTest('Activity lifecycle against PostgreSQL', () => {
     const module = await Test.createTestingModule({
       providers: [
         ActivitiesService,
+        AuditService,
         AssistantGradeSchemesService,
         EnrollmentsService,
         GradesService,
+        AuditService,
         ...[Activity, Grade, GradeScheme, GradeSchemeDetail, Enrollment].map((entity) => ({
           provide: getRepositoryToken(entity),
           useValue: manager.getRepository(entity),

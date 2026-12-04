@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useRouter } from 'next/navigation';
 
-import { Box, Button, Grid, Stack } from '@mui/material';
+import { Alert, Box, Button, Grid, Stack } from '@mui/material';
 
 import Link from '@/components/Link';
 import SectionNavigation from '@/components/SectionNavigation';
@@ -57,6 +57,7 @@ interface EnrollmentDetailProps {
   assistantGradeScheme: IAssistantGradeScheme | null;
   loadingAssistantGradeScheme: boolean;
   savingAssistantGradeScheme: boolean;
+  assistantGradeSchemeError?: string;
 
   onActivitiesChanged: () => Promise<void>;
   onCreateAssistantGradeScheme: (data: IAssistantGradeSchemeCreate) => Promise<IAssistantGradeScheme>;
@@ -90,6 +91,7 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
     assistantGradeScheme,
     loadingAssistantGradeScheme,
     savingAssistantGradeScheme,
+    assistantGradeSchemeError,
     onActivitiesChanged,
     onCreateAssistantGradeScheme,
     onUpdateAssistantGradeScheme,
@@ -106,7 +108,43 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
 
   const [selectedGradeItemName, setSelectedGradeItemName] = useState('');
 
-  const { gradeItems, loading: loadingGradeItems } = useGradeItems();
+  const {
+    gradeItems,
+    loading: loadingGradeItems,
+    error: gradeItemsError,
+    load: loadGradeItems,
+  } = useGradeItems(assistantDialogOpen);
+
+  const initialScheme = useMemo<IAssistantGradeSchemeCreate | undefined>(
+    () =>
+      assistantGradeScheme
+        ? {
+            assistantPercentage: assistantGradeScheme.assistantPercentage,
+
+            name: assistantGradeScheme.name,
+
+            description: assistantGradeScheme.description ?? '',
+
+            details: assistantGradeScheme.details.map((detail) => ({
+              idGradeSchemeDetail: detail.idGradeSchemeDetail,
+              hasAcademicData: detail.hasAcademicData,
+              percentage: detail.percentage,
+              permissionWeight: detail.permissionWeight ?? 1,
+
+              order: detail.order,
+
+              gradeItem: {
+                idGradeItem: detail.gradeItem.idGradeItem,
+              },
+            })),
+          }
+        : undefined,
+    [assistantGradeScheme],
+  );
+
+  const isAssistant = enrollment.role === UserRole.ASSISTANT;
+  const canReadGrades = hasPermission(user, 'grade.get-by-enrollment');
+  const studentGrades = useEnrollmentStudentsPage(isAssistant ? enrollment.idEnrollment : null, canReadGrades);
 
   const {
     activities,
@@ -115,16 +153,10 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
     create: createActivityHandler,
     update: updateActivityHandler,
     remove: removeActivityHandler,
-  } = useActivities(selectedGradeSchemeDetailId, enrollment.course.idCourse, onActivitiesChanged);
-
-  const isAssistant = enrollment.role === UserRole.ASSISTANT;
-  const canReadGrades = hasPermission(user, 'grade.get-by-enrollment');
-
-  const studentGrades = useEnrollmentStudentsPage(
-    isAssistant ? enrollment.idEnrollment : null,
-    canReadGrades,
-    assistantGradeScheme,
-  );
+  } = useActivities(selectedGradeSchemeDetailId, enrollment.course.idCourse, async () => {
+    studentGrades.reload();
+    await onActivitiesChanged();
+  });
 
   return (
     <Stack spacing={3}>
@@ -139,7 +171,7 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
           Preparar informe semestral
         </Button>
       )}
-      {isAssistant && <SectionNavigation label='Secciones de la matrícula' items={assistantSections} scrollable />}
+      {isAssistant && <SectionNavigation label='Secciones de la matrícula' items={assistantSections} responsive />}
 
       <Grid container spacing={isAssistant ? 0 : 3}>
         {!isAssistant && (
@@ -156,21 +188,27 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
               aria-label='Mi evaluación como auxiliar'
               tabIndex={-1}
             >
-              <AssistantGradeSchemeCard
-                scheme={assistantGradeScheme}
-                loading={loadingAssistantGradeScheme}
-                onConfigure={() => setAssistantDialogOpen(true)}
-                onManageActivities={(idGradeSchemeDetail, gradeItemName) => {
-                  setSelectedGradeSchemeDetailId(idGradeSchemeDetail);
+              {assistantGradeSchemeError ? (
+                <Alert severity='error' action={<Button onClick={() => void onActivitiesChanged()}>Reintentar</Button>}>
+                  {assistantGradeSchemeError}
+                </Alert>
+              ) : (
+                <AssistantGradeSchemeCard
+                  scheme={assistantGradeScheme}
+                  loading={loadingAssistantGradeScheme}
+                  onConfigure={() => setAssistantDialogOpen(true)}
+                  onManageActivities={(idGradeSchemeDetail, gradeItemName) => {
+                    setSelectedGradeSchemeDetailId(idGradeSchemeDetail);
 
-                  setSelectedGradeItemName(gradeItemName);
+                    setSelectedGradeItemName(gradeItemName);
 
-                  setActivityDialogOpen(true);
-                }}
-                onManageAttendance={() => {
-                  router.push(`/dashboard/enrollments/${enrollment.idEnrollment}/attendance`);
-                }}
-              />
+                    setActivityDialogOpen(true);
+                  }}
+                  onManageAttendance={() => {
+                    router.push(`/dashboard/enrollments/${enrollment.idEnrollment}/attendance`);
+                  }}
+                />
+              )}
             </Box>
           ) : (
             <GradesCard enrollment={enrollment} grades={grades} loading={loadingGrades} />
@@ -216,31 +254,10 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
           loading={savingAssistantGradeScheme}
           gradeItems={gradeItems}
           loadingGradeItems={loadingGradeItems}
+          gradeItemsError={gradeItemsError}
+          onRetryGradeItems={() => void loadGradeItems()}
           archivedDetails={assistantGradeScheme?.archivedDetails}
-          initialValue={
-            assistantGradeScheme
-              ? {
-                  assistantPercentage: assistantGradeScheme.assistantPercentage,
-
-                  name: assistantGradeScheme.name,
-
-                  description: assistantGradeScheme.description ?? '',
-
-                  details: assistantGradeScheme.details.map((detail) => ({
-                    idGradeSchemeDetail: detail.idGradeSchemeDetail,
-                    hasAcademicData: detail.hasAcademicData,
-                    percentage: detail.percentage,
-                    permissionWeight: detail.permissionWeight ?? 1,
-
-                    order: detail.order,
-
-                    gradeItem: {
-                      idGradeItem: detail.gradeItem.idGradeItem,
-                    },
-                  })),
-                }
-              : undefined
-          }
+          initialValue={initialScheme}
           onClose={() => setAssistantDialogOpen(false)}
           onSubmit={async (data) => {
             if (assistantGradeScheme) {
@@ -249,6 +266,7 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
               await onCreateAssistantGradeScheme(data);
             }
 
+            studentGrades.reload();
             setAssistantDialogOpen(false);
           }}
         />

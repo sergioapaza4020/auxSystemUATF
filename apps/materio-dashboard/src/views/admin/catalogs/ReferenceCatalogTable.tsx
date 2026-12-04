@@ -22,7 +22,7 @@ import {
   Typography,
 } from '@mui/material';
 
-import { DataTableContainer, DataTableSurface, PaginationTable, TableAction } from '@/components/table';
+import { DataTableContainer, DataTableSurface, PaginationTable, StatusChip, TableAction } from '@/components/table';
 
 import { useCatalogPage } from '@/hooks/useCatalogPage';
 import { useDataTable } from '@/hooks/table';
@@ -326,7 +326,9 @@ export function ReferenceCatalogTable({ kind }: { kind: Kind }) {
                         : `${item.name} · grupo ${(item as ICourse).group}`}
                     </TableCell>
 
-                    <TableCell>{item.isActive ? 'Activo' : 'Inactivo'}</TableCell>
+                    <TableCell>
+                      <StatusChip active={item.isActive} />
+                    </TableCell>
 
                     <TableCell align='right'>
                       <Stack direction='row' spacing={1} justifyContent='flex-end'>

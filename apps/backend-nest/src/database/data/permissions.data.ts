@@ -2,6 +2,7 @@ import { Permission } from 'src/entities/permissions/permissions.entity';
 import { DeepPartial } from 'typeorm';
 
 export const permissionsData: DeepPartial<Permission>[] = [
+  { name: 'audit-log.read', description: 'Read authorized audit history' },
   { name: 'attendance.qr.get', description: 'Get QR code for own open attendance session' },
   {
     name: 'attendance.qr.check-in',

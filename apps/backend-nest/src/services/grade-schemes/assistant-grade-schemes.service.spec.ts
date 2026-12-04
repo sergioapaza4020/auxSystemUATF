@@ -26,6 +26,7 @@ function fixture(names: string[], offset = 701) {
   const scheme = { idGradeScheme: 93, assistantEnrollment: { idEnrollment: 81 } };
   const schemes = {
     findOne: jest.fn<Promise<unknown>, unknown[]>().mockResolvedValue(scheme),
+    findOneOrFail: jest.fn().mockResolvedValue(scheme),
     create: jest.fn((value: unknown) => value),
     save: jest.fn((value: unknown) => Promise.resolve(value)),
   };
@@ -33,6 +34,7 @@ function fixture(names: string[], offset = 701) {
     leftJoinAndSelect: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     setLock: jest.fn().mockReturnThis(),
+    orderBy: jest.fn().mockReturnThis(),
     getMany: jest.fn().mockResolvedValue(existing),
   };
   const details = {
@@ -47,7 +49,10 @@ function fixture(names: string[], offset = 701) {
       Promise.resolve(items.find((item) => item.idGradeItem === where.idGradeItem)),
     ),
   };
-  const enrollment = { find: jest.fn().mockResolvedValue([{ idEnrollment: 81 }]) };
+  const enrollment = {
+    find: jest.fn().mockResolvedValue([{ idEnrollment: 81 }]),
+    findOneOrFail: jest.fn().mockResolvedValue({ idEnrollment: 81 }),
+  };
   const records = {
     countBy: jest.fn().mockResolvedValue(0),
     count: jest.fn().mockResolvedValue(0),
@@ -57,6 +62,7 @@ function fixture(names: string[], offset = 701) {
       if (entity === GradeScheme) return schemes;
       if (entity === GradeSchemeDetail) return details;
       if (entity === GradeItem) return catalog;
+      if (entity === Enrollment) return enrollment;
       return records;
     },
   } as unknown as EntityManager;
@@ -65,14 +71,15 @@ function fixture(names: string[], offset = 701) {
   );
   const dataSource = { transaction } as unknown as DataSource;
   Object.assign(schemes, { manager });
-  const args = [
-    schemes as unknown as Repository<GradeScheme>,
-    details as unknown as Repository<GradeSchemeDetail>,
+  const schemeRepository = schemes as unknown as Repository<GradeScheme>;
+  const audit = { record: jest.fn(), recordMany: jest.fn() };
+  const assistant = new AssistantGradeSchemesService(
+    schemeRepository,
     enrollment as unknown as Repository<Enrollment>,
     dataSource,
-  ] as const;
-  const assistant = new AssistantGradeSchemesService(...args);
-  const general = new GradeSchemesService(...args);
+    audit,
+  );
+  const general = new GradeSchemesService(schemeRepository, dataSource, audit);
   const create = () => {
     schemes.findOne.mockResolvedValueOnce(null);
     return assistant.create(11, 12, dto);
@@ -310,10 +317,10 @@ describe('AssistantGradeScheme criteria', () => {
   it('prevents bypass via general update for assistant schemes only', async () => {
     const f = fixture(['Examen final']);
     const dto = { name: 'Esquema', details: f.dto.details };
-    await expect(f.general.update(93, dto)).rejects.toThrow(BadRequestException);
+    await expect(f.general.update(93, dto, 11)).rejects.toThrow(BadRequestException);
     expect(f.schemes.save).not.toHaveBeenCalled();
     f.schemes.findOne.mockResolvedValue({ idGradeScheme: 94, assistantEnrollment: null });
-    await expect(f.general.update(94, dto)).resolves.toBeDefined();
+    await expect(f.general.update(94, dto, 11)).resolves.toBeDefined();
     expect(f.details.save).toHaveBeenCalled();
   });
 });

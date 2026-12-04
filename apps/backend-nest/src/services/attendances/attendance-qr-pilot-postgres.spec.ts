@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import type { Request, Response, NextFunction } from 'express';
 import { Server } from 'node:http';
 import { performance } from 'node:perf_hooks';
@@ -176,6 +177,7 @@ isolated('QR-6 real HTTP login, persisted sessions and disposable PostgreSQL', (
       controllers: [AuthController, AttendancesController],
       providers: [
         AuthService,
+        AuditService,
         UsersService,
         SessionsService,
         JwtService,

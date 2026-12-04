@@ -1,0 +1,50 @@
+export type AuditValue = string | number | boolean | null | AuditValue[] | { [key: string]: AuditValue };
+export type AuditState = Record<string, AuditValue> | null;
+export type AuditRow = {
+  eventId: string;
+  schemaVersion: number;
+  occurredAt: string;
+  module: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  outcome: string;
+  actorId: number | null;
+  responsibleUser: { id: number; name: string } | null;
+  actorType: string;
+  actorRole: string | null;
+  executorId: string | null;
+  facultyId: number | null;
+  careerId: number | null;
+  courseId: number | null;
+  semesterId: number | null;
+  group: number | null;
+  enrollmentId: number | null;
+  attendanceSessionId: number | null;
+  operationId: string | null;
+  correlationId: string | null;
+};
+export type AuditDetail = AuditRow & {
+  before: AuditState;
+  after: AuditState;
+  attendanceAuditEventId: number | null;
+  membership: { added: number[]; removed: number[] } | null;
+  concealedChanges: string[];
+};
+export type AuditPage = { data: AuditRow[]; meta: { hasNextPage: boolean; nextCursor: string | null } };
+
+export type AuditLookupKind = 'users' | 'courses' | 'faculties' | 'careers' | 'semesters';
+export type AuditOption = { id: number; label: string; hint: string | null };
+type ContextLabel = { id: number; label: string | null };
+export type AuditContextSection = {
+  course: (ContextLabel & { code: string | null }) | null;
+  semester: ContextLabel | null;
+  career: ContextLabel | null;
+  faculty: ContextLabel | null;
+  group: number | null;
+  enrollmentId: number | null;
+  user: ContextLabel | null;
+  academicRole: string | null;
+  enrollmentAvailable: boolean | null;
+};
+export type AuditContext = { current: AuditContextSection; previous: AuditContextSection | null };

@@ -16,6 +16,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { evaluationContext, readScheme, recordEvaluation, schemeState } from './evaluation-audit';
 
 import { CourseRelations } from '@common/enums/courseRelations';
 
@@ -33,11 +35,10 @@ export class AssistantGradeSchemesService {
   constructor(
     @InjectRepository(GradeScheme)
     private readonly gradeSchemeRepository: Repository<GradeScheme>,
-    @InjectRepository(GradeSchemeDetail)
-    private readonly gradeSchemeDetailRepository: Repository<GradeSchemeDetail>,
     @InjectRepository(Enrollment)
     private readonly enrollmentRepository: Repository<Enrollment>,
     private readonly dataSource: DataSource,
+    private readonly audit: AuditService,
   ) {}
 
   async getMyScheme(
@@ -73,23 +74,30 @@ export class AssistantGradeSchemesService {
     dto: AssistantGradeSchemeCreateDto,
     idEnrollment?: number,
   ) {
-    const enrollment = await this.getAssistantEnrollment(idAssistant, idCourse, idEnrollment);
-
-    const existingScheme = await this.gradeSchemeRepository.findOne({
-      where: {
-        assistantEnrollment: {
-          idEnrollment: enrollment.idEnrollment,
-        },
-      },
-    });
-
-    if (existingScheme) {
-      throw new ConflictException('Este auxiliar ya tiene una configuración para esta materia');
-    }
-
-    this.validatePercentages(dto);
-
     return this.dataSource.transaction(async (manager) => {
+      const enrollment = await this.getAssistantEnrollment(
+        idAssistant,
+        idCourse,
+        idEnrollment,
+        manager,
+      );
+      await manager.getRepository(Enrollment).findOneOrFail({
+        where: { idEnrollment: enrollment.idEnrollment },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      const existingScheme = await manager.getRepository(GradeScheme).findOne({
+        where: {
+          assistantEnrollment: {
+            idEnrollment: enrollment.idEnrollment,
+          },
+        },
+      });
+
+      if (existingScheme) {
+        throw new ConflictException('Este auxiliar ya tiene una configuración para esta materia');
+      }
+
       this.validatePercentages(dto);
       await validateAssistantGradeItems(manager, dto.details);
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
@@ -117,6 +125,14 @@ export class AssistantGradeSchemesService {
       );
 
       await detailRepository.save(details);
+      const persisted = await readScheme(manager, scheme.idGradeScheme);
+      await recordEvaluation(this.audit, manager, idAssistant, {
+        entityType: 'GRADE_SCHEME',
+        entityId: scheme.idGradeScheme,
+        context: evaluationContext(enrollment),
+        before: null,
+        after: schemeState(persisted),
+      });
 
       return this.withHistory(
         manager,
@@ -143,44 +159,41 @@ export class AssistantGradeSchemesService {
   ) {
     this.validatePercentages(dto);
 
-    const scheme = await this.gradeSchemeRepository.findOne({
-      where: {
-        idGradeScheme: idAssistantGradeScheme,
-        assistantEnrollment: {
-          isActive: true,
-          role: CourseRelations.ASSISTANT,
-          user: {
-            idUser: idAssistant,
-          },
-        },
-        isActive: true,
-      },
-      relations: {
-        assistantEnrollment: true,
-      },
-    });
-
-    if (!scheme) {
-      throw new NotFoundException('Configuración del auxiliar no encontrada');
-    }
-
     return this.dataSource.transaction(async (manager) => {
-      this.validatePercentages(dto);
+      const scheme = await manager.getRepository(GradeScheme).findOne({
+        where: {
+          idGradeScheme: idAssistantGradeScheme,
+          assistantEnrollment: {
+            isActive: true,
+            role: CourseRelations.ASSISTANT,
+            user: {
+              idUser: idAssistant,
+            },
+          },
+          isActive: true,
+        },
+        lock: { mode: 'pessimistic_write', tables: ['grade_schemes'] },
+        relations: {
+          assistantEnrollment: true,
+        },
+      });
+
+      if (!scheme) {
+        throw new NotFoundException('Configuración del auxiliar no encontrada');
+      }
+
       await validateAssistantGradeItems(manager, dto.details);
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
       const detailRepository = manager.getRepository(GradeSchemeDetail);
 
-      const locked = await gradeSchemeRepository.findOne({
-        where: { idGradeScheme: scheme.idGradeScheme, isActive: true },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!locked) throw new NotFoundException('No encontramos la configuración del auxiliar.');
       const existing = await detailRepository
         .createQueryBuilder('detail')
         .leftJoinAndSelect('detail.gradeItem', 'item')
         .where('detail.id_grade_scheme = :id', { id: scheme.idGradeScheme })
+        .orderBy('detail.idGradeSchemeDetail', 'ASC')
         .setLock('pessimistic_write', undefined, ['detail'])
         .getMany();
+      const before = schemeState(await readScheme(manager, idAssistantGradeScheme));
       if (
         new Set(existing.map((detail) => detail.gradeItem.idGradeItem)).size !== existing.length
       ) {
@@ -251,11 +264,11 @@ export class AssistantGradeSchemesService {
         detail.order = index + 1;
         details.push(detail);
       }
-      locked.name = dto.name ?? locked.name;
-      locked.description = dto.description ?? locked.description;
-      locked.assistantPercentage = dto.assistantPercentage;
-      locked.updatedBy = idAssistant;
-      await gradeSchemeRepository.save(locked);
+      scheme.name = dto.name ?? scheme.name;
+      scheme.description = dto.description ?? scheme.description;
+      scheme.assistantPercentage = dto.assistantPercentage;
+      scheme.updatedBy = idAssistant;
+      await gradeSchemeRepository.save(scheme);
       for (const detail of removed) {
         if (deactivations.has(detail.idGradeSchemeDetail)) {
           detail.isActive = false;
@@ -266,6 +279,14 @@ export class AssistantGradeSchemesService {
         }
       }
       await detailRepository.save(details);
+      const persisted = await readScheme(manager, idAssistantGradeScheme);
+      await recordEvaluation(this.audit, manager, idAssistant, {
+        entityType: 'GRADE_SCHEME',
+        entityId: idAssistantGradeScheme,
+        context: evaluationContext(persisted.assistantEnrollment),
+        before,
+        after: schemeState(persisted),
+      });
 
       return this.withHistory(
         manager,
@@ -322,8 +343,9 @@ export class AssistantGradeSchemesService {
     idAssistant: number,
     idCourse: number,
     idEnrollment?: number,
+    manager?: EntityManager,
   ) {
-    const matches = await this.enrollmentRepository.find({
+    const matches = await (manager?.getRepository(Enrollment) ?? this.enrollmentRepository).find({
       where: {
         ...(idEnrollment === undefined ? {} : { idEnrollment }),
         user: { idUser: idAssistant },
@@ -369,20 +391,34 @@ export class AssistantGradeSchemesService {
   }
 
   private async setActive(idAssistant: number, idGradeScheme: number, isActive: boolean) {
-    const scheme = await this.gradeSchemeRepository.findOne({
-      where: {
-        idGradeScheme,
-        isActive: !isActive,
-        assistantEnrollment: {
-          user: { idUser: idAssistant },
-          role: CourseRelations.ASSISTANT,
-          isActive: true,
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(GradeScheme);
+      const scheme = await repository.findOne({
+        lock: { mode: 'pessimistic_write', tables: ['grade_schemes'] },
+        where: {
+          idGradeScheme,
+          assistantEnrollment: {
+            user: { idUser: idAssistant },
+            role: CourseRelations.ASSISTANT,
+            isActive: true,
+          },
         },
-      },
+      });
+      if (!scheme || scheme.isActive === isActive)
+        throw new NotFoundException('Configuración del auxiliar no encontrada');
+      const before = schemeState(await readScheme(manager, idGradeScheme));
+      scheme.isActive = isActive;
+      const saved = await repository.save(scheme);
+      const persisted = await readScheme(manager, idGradeScheme);
+      await recordEvaluation(this.audit, manager, idAssistant, {
+        entityType: 'GRADE_SCHEME',
+        entityId: idGradeScheme,
+        context: evaluationContext(persisted.assistantEnrollment),
+        before,
+        after: schemeState(persisted),
+      });
+      return saved;
     });
-    if (!scheme) throw new NotFoundException('Configuración del auxiliar no encontrada');
-    scheme.isActive = isActive;
-    return this.gradeSchemeRepository.save(scheme);
   }
 
   async delete(idAssistant: number, idGradeScheme: number) {

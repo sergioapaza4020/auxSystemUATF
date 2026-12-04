@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import * as bcrypt from 'bcrypt';
 import { bulkImportMock } from '@common/test-mocks/bulk-import.mock';
 import { BulkOperationsService } from '../bulk-operations/bulk-operations.service';
@@ -177,7 +178,11 @@ describe('Enrollment import service', () => {
       findOneBy: jest.fn().mockResolvedValue(null),
       insert: jest.fn((values: unknown[]) => {
         pending.push(...values);
-        return Promise.resolve({});
+        return Promise.resolve({
+          identifiers: values.map((_, index) => ({
+            idEnrollment: pending.length - values.length + index + 1,
+          })),
+        });
       }),
     };
     const manager = {
@@ -211,6 +216,7 @@ describe('Enrollment import service', () => {
     const module = await Test.createTestingModule({
       providers: [
         EnrollmentImportService,
+        { provide: AuditService, useValue: { recordMany: jest.fn() } },
         { provide: BulkOperationsService, useValue: stored.bulk },
         {
           provide: getRepositoryToken(Enrollment),

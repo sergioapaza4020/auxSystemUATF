@@ -1,3 +1,5 @@
+import { AuditService } from '../audit/audit.service';
+import { recordAdministrativeChange } from '../audit/administrative-audit';
 import { academicAttendanceCounts } from '@common/utils/attendance-academic-counts';
 import { activeCriteria } from '@repo/grade-calculations';
 import { StudentRosterQueryDto } from 'src/dtos/enrollments/student-roster-query.dto';
@@ -41,6 +43,17 @@ import { UsersService } from '../users/users.service';
 import { CoursesService } from '../courses/courses.service';
 import { SemesterNumber } from '@common/enums/semesterNumber';
 
+function enrollmentAuditState(enrollment: Enrollment) {
+  return {
+    userId: enrollment.user?.idUser,
+    courseId: enrollment.course?.idCourse,
+    semesterId: enrollment.semester?.idSemester,
+    group: enrollment.course?.group,
+    academicRole: enrollment.role,
+    isActive: enrollment.isActive,
+  };
+}
+
 @Injectable()
 export class EnrollmentsService {
   constructor(
@@ -48,6 +61,7 @@ export class EnrollmentsService {
     private readonly usersService: UsersService,
     private readonly semestersService: SemestersService,
     private readonly coursesService: CoursesService,
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   async getAll(status: RecordStatus = RecordStatus.ACTIVE): Promise<Enrollment[]> {
@@ -61,23 +75,23 @@ export class EnrollmentsService {
     });
   }
 
-  private async resolveEnrollment(dto: EnrollmentCreateDto) {
+  private async resolveEnrollment(dto: EnrollmentCreateDto, manager?: EntityManager) {
     dto.semester = dto.semester.toUpperCase();
     if (!/^(I|II)-\d{4}$/.test(dto.semester))
       throw new BadRequestException('Formato de semestre inválido');
     dto.courseCode = dto.courseCode.toUpperCase();
 
-    const user = await this.usersService.getOneByUsername(dto.username);
+    const user = await this.usersService.getOneByUsername(dto.username, manager);
     if (!user) throw new NotFoundException('Estudiante no encontrado o inactivo');
 
     const separatorIdx = dto.semester.indexOf('-');
     const period: SemesterNumber =
       dto.semester.substring(0, separatorIdx) === 'I' ? SemesterNumber.I : SemesterNumber.II;
     const year: number = Number(dto.semester.substring(separatorIdx + 1, dto.semester.length));
-    const semester = await this.semestersService.getOneByPeriodYear(period, year);
+    const semester = await this.semestersService.getOneByPeriodYear(period, year, manager);
     if (!semester) throw new NotFoundException('Semestre no encontrado o inactivo');
 
-    const course = await this.coursesService.getOneByCode(dto.courseCode);
+    const course = await this.coursesService.getOneByCode(dto.courseCode, manager);
     if (!course) throw new NotFoundException('No encontramos una materia activa con esos datos.');
 
     const hasRequiredRole = user.roles.some((role) => (role.name as CourseRelations) === dto.role);
@@ -114,20 +128,41 @@ export class EnrollmentsService {
     return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
-  async create(dto: EnrollmentCreateDto) {
-    const data = await this.resolveEnrollment({ ...dto });
-    const existing = await this.enrollmentRepository.findOne({
-      where: {
-        user: { idUser: data.user.idUser },
-        semester: { idSemester: data.semester.idSemester },
-        course: { idCourse: data.course.idCourse },
-      },
-    });
-    if (existing)
-      throw new ConflictException(
-        'El usuario ya está matriculado en esta materia durante este semestre',
+  async create(dto: EnrollmentCreateDto, actorId?: number) {
+    return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Enrollment);
+      const data = await this.resolveEnrollment(
+        { ...dto },
+        actorId === undefined ? undefined : manager,
       );
-    return this.enrollmentRepository.save(this.enrollmentRepository.create(data));
+      const existing = await repository.findOne({
+        where: {
+          user: { idUser: data.user.idUser },
+          semester: { idSemester: data.semester.idSemester },
+          course: { idCourse: data.course.idCourse },
+        },
+      });
+      if (existing)
+        throw new ConflictException(
+          'El usuario ya está matriculado en esta materia durante este semestre',
+        );
+      const saved = await repository.save(repository.create(data));
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'ENROLLMENT',
+          entityId: saved.idEnrollment,
+          action: 'CREATE',
+          before: null,
+          after: enrollmentAuditState(saved),
+          context: {
+            courseId: saved.course.idCourse,
+            semesterId: saved.semester.idSemester,
+            enrollmentId: saved.idEnrollment,
+            ...(typeof saved.course.group === 'number' ? { group: saved.course.group } : {}),
+          },
+        });
+      return saved;
+    });
   }
 
   async getOneById(idEnrollment: number) {
@@ -139,7 +174,7 @@ export class EnrollmentsService {
     return enrollment;
   }
 
-  async update(idEnrollment: number, dto: EnrollmentUpdateDto) {
+  async update(idEnrollment: number, dto: EnrollmentUpdateDto, actorId?: number) {
     return this.enrollmentRepository.manager.transaction(async (manager) => {
       const repository = manager.getRepository(Enrollment);
       const locked = await repository.findOne({
@@ -151,14 +186,18 @@ export class EnrollmentsService {
         where: { idEnrollment },
         relations: { user: true, course: true, semester: true },
       });
-      const data = await this.resolveEnrollment({
-        username: dto.username ?? enrollment.user.username,
-        semester:
-          dto.semester ??
-          `${enrollment.semester.period === SemesterNumber.I ? 'I' : 'II'}-${enrollment.semester.year}`,
-        courseCode: dto.courseCode ?? enrollment.course.code,
-        role: dto.role ?? enrollment.role,
-      });
+      const before = enrollmentAuditState(enrollment);
+      const data = await this.resolveEnrollment(
+        {
+          username: dto.username ?? enrollment.user.username,
+          semester:
+            dto.semester ??
+            `${enrollment.semester.period === SemesterNumber.I ? 'I' : 'II'}-${enrollment.semester.year}`,
+          courseCode: dto.courseCode ?? enrollment.course.code,
+          role: dto.role ?? enrollment.role,
+        },
+        actorId === undefined ? undefined : manager,
+      );
       const duplicate = await repository.findOne({
         where: {
           user: { idUser: data.user.idUser },
@@ -191,30 +230,95 @@ export class EnrollmentsService {
         }
       }
       repository.merge(enrollment, data);
-      return repository.save(enrollment);
+      const saved = await repository.save(enrollment);
+
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'ENROLLMENT',
+          entityId: saved.idEnrollment,
+          action: 'UPDATE',
+          before: before,
+          after: enrollmentAuditState(saved),
+          context: {
+            courseId: saved.course.idCourse,
+            semesterId: saved.semester.idSemester,
+            enrollmentId: saved.idEnrollment,
+            ...(typeof saved.course.group === 'number' ? { group: saved.course.group } : {}),
+          },
+        });
+      return saved;
     });
   }
 
-  async delete(idEnrollment: number) {
-    const enrollment = await this.getOneById(idEnrollment);
-    enrollment.isActive = false;
-    return this.enrollmentRepository.save(enrollment);
+  async delete(idEnrollment: number, actorId?: number) {
+    return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Enrollment);
+      if (actorId !== undefined)
+        await repository.findOne({ where: { idEnrollment }, lock: { mode: 'pessimistic_write' } });
+      const enrollment = await repository.findOne({
+        where: { idEnrollment, isActive: true },
+        relations: { user: true, semester: true, course: true },
+      });
+      if (!enrollment) throw new NotFoundException('Matrícula no encontrada');
+      const before = enrollmentAuditState(enrollment);
+      enrollment.isActive = false;
+      const saved = await repository.save(enrollment);
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'ENROLLMENT',
+          entityId: saved.idEnrollment,
+          action: 'UPDATE',
+          before: before,
+          after: enrollmentAuditState(saved),
+          context: {
+            courseId: saved.course.idCourse,
+            semesterId: saved.semester.idSemester,
+            enrollmentId: saved.idEnrollment,
+            ...(typeof saved.course.group === 'number' ? { group: saved.course.group } : {}),
+          },
+        });
+      return saved;
+    });
   }
 
-  async reactivate(idEnrollment: number) {
-    const enrollment = await this.enrollmentRepository.findOne({
-      where: { idEnrollment, isActive: false },
-      relations: { user: true, semester: true, course: true },
+  async reactivate(idEnrollment: number, actorId?: number) {
+    return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Enrollment);
+      if (actorId !== undefined)
+        await repository.findOne({ where: { idEnrollment }, lock: { mode: 'pessimistic_write' } });
+      const enrollment = await repository.findOne({
+        where: { idEnrollment, isActive: false },
+        relations: { user: true, semester: true, course: true },
+      });
+      if (!enrollment) throw new NotFoundException('Matrícula inactiva no encontrada');
+      await this.resolveEnrollment(
+        {
+          username: enrollment.user.username,
+          semester: `${enrollment.semester.period === SemesterNumber.I ? 'I' : 'II'}-${enrollment.semester.year}`,
+          courseCode: enrollment.course.code,
+          role: enrollment.role,
+        },
+        actorId === undefined ? undefined : manager,
+      );
+      const before = enrollmentAuditState(enrollment);
+      enrollment.isActive = true;
+      const saved = await repository.save(enrollment);
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'ENROLLMENT',
+          entityId: saved.idEnrollment,
+          action: 'UPDATE',
+          before: before,
+          after: enrollmentAuditState(saved),
+          context: {
+            courseId: saved.course.idCourse,
+            semesterId: saved.semester.idSemester,
+            enrollmentId: saved.idEnrollment,
+            ...(typeof saved.course.group === 'number' ? { group: saved.course.group } : {}),
+          },
+        });
+      return saved;
     });
-    if (!enrollment) throw new NotFoundException('Matrícula inactiva no encontrada');
-    await this.resolveEnrollment({
-      username: enrollment.user.username,
-      semester: `${enrollment.semester.period === SemesterNumber.I ? 'I' : 'II'}-${enrollment.semester.year}`,
-      courseCode: enrollment.course.code,
-      role: enrollment.role,
-    });
-    enrollment.isActive = true;
-    return this.enrollmentRepository.save(enrollment);
   }
 
   async getUserEnrollments(idUser: number, current = false) {
@@ -334,10 +438,12 @@ export class EnrollmentsService {
     idAssistant: number,
     idEnrollment: number,
     includeCourseScheme = true,
+    manager?: EntityManager,
   ) {
-    const enrollment = await this.verifyAssistantAccess(idAssistant, idEnrollment);
+    const repository = manager?.getRepository(Enrollment) ?? this.enrollmentRepository;
+    const enrollment = await this.verifyAssistantAccess(idAssistant, idEnrollment, repository);
 
-    const fullEnrollment = await this.enrollmentRepository.findOne({
+    const fullEnrollment = await repository.findOne({
       where: {
         idEnrollment: enrollment.idEnrollment,
         isActive: true,
@@ -600,8 +706,12 @@ export class EnrollmentsService {
     return result;
   }
 
-  private async verifyAssistantAccess(idAssistant: number, idEnrollment: number) {
-    const enrollment = await this.enrollmentRepository.findOne({
+  private async verifyAssistantAccess(
+    idAssistant: number,
+    idEnrollment: number,
+    repository = this.enrollmentRepository,
+  ) {
+    const enrollment = await repository.findOne({
       where: {
         idEnrollment,
         isActive: true,
@@ -617,7 +727,7 @@ export class EnrollmentsService {
       throw new NotFoundException('Matriculación del estudiante no encontrada');
     }
 
-    const assistantEnrollment = await this.enrollmentRepository.findOne({
+    const assistantEnrollment = await repository.findOne({
       where: {
         user: { idUser: idAssistant },
         course: {

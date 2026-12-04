@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
 import Box from '@mui/material/Box';
@@ -9,21 +9,10 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 
-import { getMyEnrollments } from '@/api/enrollments.service';
 import { UserRole } from '@/enums/userRole';
-import { useAuth } from '@/hooks/useAuth';
+import { useMyEnrollments } from '@/hooks/enrollments/useMyEnrollments';
 import type { IMyEnrollment } from '@/interfaces/enrollments/enrollment.interface';
-import { hasPermission } from '@/utils/hasPermission';
 import { MenuItem, SubMenu } from '@menu/vertical-menu';
-
-type EnrollmentLoadState = {
-  userId: number | null;
-  enrollments: IMyEnrollment[];
-  loading: boolean;
-  error: boolean;
-};
-
-const initialState: EnrollmentLoadState = { userId: null, enrollments: [], loading: false, error: false };
 
 export function renderMySubjectsMenuItems(
   state: {
@@ -83,12 +72,15 @@ export function renderMySubjectsMenuItems(
 
   return state.enrollments.map((enrollment) => {
     const roleLabel = enrollment.role === UserRole.ASSISTANT ? 'Auxiliar' : 'Estudiante';
+    const href = `/dashboard/enrollments/${enrollment.idEnrollment}`;
     const subjectLabel = `${enrollment.course.name} - ${roleLabel} - Grupo ${enrollment.course.group}`;
 
     return (
       <MenuItem
         key={enrollment.idEnrollment}
-        href={`/dashboard/enrollments/${enrollment.idEnrollment}`}
+        href={href}
+        exactMatch={false}
+        activeUrl={href}
         aria-label={subjectLabel}
         rootStyles={{
           minHeight: '52px',
@@ -118,58 +110,24 @@ export function renderMySubjectsMenuItems(
 
 export default function MySubjectsMenu() {
   const theme = useTheme();
-  const { user, loading: authLoading } = useAuth();
-  const userId = user?.idUser ?? null;
-  const canRead = hasPermission(user, 'enrollment.get-my-enrollments');
-  const [loadState, setLoadState] = useState(initialState);
-  const [retry, setRetry] = useState(0);
+  const [open, setOpen] = useState(true);
+  const { enrollments, loading, error, canRead, retry } = useMyEnrollments();
 
-  const retryLoad = useCallback(() => setRetry((value) => value + 1), []);
-
-  useEffect(() => {
-    if (authLoading || !userId || !canRead) {
-      setLoadState(initialState);
-
-      return;
-    }
-
-    const controller = new AbortController();
-    let current = true;
-
-    setLoadState({ userId, enrollments: [], loading: true, error: false });
-
-    void getMyEnrollments(controller.signal)
-      .then((enrollments) => {
-        if (current) setLoadState({ userId, enrollments, loading: false, error: false });
-      })
-      .catch(() => {
-        if (current && !controller.signal.aborted)
-          setLoadState({ userId, enrollments: [], loading: false, error: true });
-      });
-
-    return () => {
-      current = false;
-      controller.abort();
-    };
-  }, [authLoading, canRead, retry, userId]);
-
-  if (authLoading || !user || !canRead) return null;
-
-  // Never render a previous account's list while the new user's request is starting.
-  const state = loadState.userId === userId ? loadState : { ...initialState, userId, loading: true };
+  if (!canRead) return null;
 
   return (
     <SubMenu
       label='Mis materias'
       icon={<i className='ri-stack-line' />}
-      defaultOpen
+      open={open}
+      onOpenChange={setOpen}
       rootStyles={{
         marginTop: theme.spacing(1),
         paddingTop: theme.spacing(1),
         borderTop: `1px solid ${theme.palette.divider}`,
       }}
     >
-      {renderMySubjectsMenuItems(state, retryLoad)}
+      {renderMySubjectsMenuItems({ enrollments, loading, error: !!error }, retry)}
     </SubMenu>
   );
 }

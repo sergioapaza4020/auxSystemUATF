@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -56,6 +57,7 @@ describe('Concurrent logins with multiple sessions', () => {
       const module = await Test.createTestingModule({
         providers: [
           AuthService,
+          AuditService,
           SessionsService,
           { provide: JwtService, useValue: jwtService },
           { provide: UsersService, useValue: users },

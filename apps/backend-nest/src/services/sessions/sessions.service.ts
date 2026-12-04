@@ -1,3 +1,5 @@
+import { AuditService } from '../audit/audit.service';
+import { recordAdministrativeChange } from '../audit/administrative-audit';
 import {
   BadRequestException,
   Injectable,
@@ -20,6 +22,7 @@ export class SessionsService {
   constructor(
     @InjectRepository(UserSession)
     private readonly sessionRepository: Repository<UserSession>,
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   async createSession(params: {
@@ -275,40 +278,50 @@ export class SessionsService {
     idSession: number,
     revokedBy?: Pick<User, 'idUser'>,
   ): Promise<UserSession> {
-    const session = await this.sessionRepository.findOne({
-      where: { idSession },
-      relations: ['user'],
-    });
-    if (!session) throw new NotFoundException('No encontramos la sesión solicitada.');
-    if (!session.isActive) return session;
-
-    session.isActive = false;
-    session.revokedAt = new Date();
-    session.revokedReason = SessionRevokeReasons.ADMIN_ACTION;
-
-    if (revokedBy) session.revokedBy = Object.assign(new User(), revokedBy);
-
-    return this.sessionRepository.save(session);
-  }
-
-  async revokeAllSessions(idUser: number, revokedBy?: User): Promise<void> {
-    const sessions = await this.sessionRepository.find({
-      where: {
-        user: { idUser },
-        isActive: true,
-      },
-      relations: ['user'],
-    });
-
-    for (const session of sessions) {
+    return this.sessionRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(UserSession);
+      await repository.findOne({ where: { idSession }, lock: { mode: 'pessimistic_write' } });
+      const session = await repository.findOne({ where: { idSession }, relations: ['user'] });
+      if (!session) throw new NotFoundException('No encontramos la sesión solicitada.');
+      if (!session.isActive) return session;
       session.isActive = false;
       session.revokedAt = new Date();
-      session.revokedReason = SessionRevokeReasons.LOGOUT_ALL;
+      session.revokedReason = SessionRevokeReasons.ADMIN_ACTION;
+      if (revokedBy) session.revokedBy = Object.assign(new User(), revokedBy);
+      const saved = await repository.save(session);
+      if (revokedBy)
+        await recordAdministrativeChange(this.audit, manager, revokedBy.idUser, {
+          entityType: 'USER_SESSION',
+          entityId: session.user.idUser,
+          action: 'UPDATE',
+          before: { single: true, revokedCount: 0 },
+          after: { single: true, revokedCount: 1 },
+        });
+      return saved;
+    });
+  }
 
-      if (revokedBy) session.revokedBy = revokedBy;
-
-      await this.sessionRepository.save(session);
-    }
+  async revokeAllSessions(idUser: number, revokedBy?: User, actorId?: number): Promise<void> {
+    await this.sessionRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(UserSession);
+      const result = await repository.update(
+        { user: { idUser }, isActive: true },
+        {
+          isActive: false,
+          revokedAt: new Date(),
+          revokedReason: SessionRevokeReasons.LOGOUT_ALL,
+          ...(revokedBy ? { revokedBy } : {}),
+        },
+      );
+      if (actorId !== undefined && result.affected)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'USER_SESSION',
+          entityId: idUser,
+          action: 'UPDATE',
+          before: { single: false, revokedCount: 0 },
+          after: { single: false, revokedCount: result.affected },
+        });
+    });
   }
 
   async logoutByIdentity(idSession: number, idUser: number): Promise<void> {

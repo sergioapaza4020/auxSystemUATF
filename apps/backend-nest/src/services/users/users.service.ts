@@ -1,3 +1,8 @@
+import { AuditService } from '../audit/audit.service';
+import {
+  administrativeMembershipDelta,
+  recordAdministrativeChange,
+} from '../audit/administrative-audit';
 import { UserUpdateDto } from 'src/dtos/users/users-update.dto';
 import {
   BadRequestException,
@@ -11,7 +16,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { UserCreateDto } from 'src/dtos/users/users.dto';
 import { User } from 'src/entities/users/users.entity';
-import { MoreThan, Repository } from 'typeorm';
+import { EntityManager, MoreThan, Repository } from 'typeorm';
 import { UserSession } from 'src/entities/user-sessions/user-sessions.entity';
 import { SessionRevokeReasons } from '@common/enums/sessionRevokeReasons';
 import type { ChangePasswordDto } from 'src/dtos/auth/change-password.dto';
@@ -45,6 +50,7 @@ export class UsersService {
     @InjectRepository(User) private readonly userRepository: Repository<User>,
     private readonly rolesService: RolesService,
     private readonly bulkOperations: BulkOperationsService,
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   private readonly logger = new Logger(UsersService.name);
@@ -198,29 +204,44 @@ export class UsersService {
     };
   }
 
-  async create(userCreateDto: UserCreateDto): Promise<User> {
-    const user = await this.userRepository.findOne({
-      where: [{ email: userCreateDto.email }, { username: userCreateDto.username }],
-    });
-    if (user) throw new BadRequestException('Ya existe un usuario con estos datos.');
+  async create(userCreateDto: UserCreateDto, actorId?: number): Promise<User> {
+    return this.userRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(User);
+      const user = await repository.findOne({
+        where: [{ email: userCreateDto.email }, { username: userCreateDto.username }],
+      });
+      if (user) throw new BadRequestException('Ya existe un usuario con estos datos.');
 
-    const roles = await Promise.all(
-      userCreateDto.roleNames.map(async (name) => {
-        const role = await this.rolesService.getOneByName(name.toUpperCase());
-        if (!role) throw new BadRequestException(`No encontramos el rol «${name}».`);
-        return role;
-      }),
-    );
-    this.assertPasswordPolicy(userCreateDto.password);
-    const salt = await bcrypt.genSalt(10);
-    const hash = await bcrypt.hash(userCreateDto.password, salt);
-    const userCreated = this.userRepository.create({
-      ...userCreateDto,
-      password: hash,
-      roles,
+      const roles = await Promise.all(
+        userCreateDto.roleNames.map(async (name) => {
+          const role = await this.rolesService.getOneByName(
+            name.toUpperCase(),
+            actorId === undefined ? undefined : manager,
+          );
+          if (!role) throw new BadRequestException(`No encontramos el rol «${name}».`);
+          return role;
+        }),
+      );
+      this.assertPasswordPolicy(userCreateDto.password);
+      const salt = await bcrypt.genSalt(10);
+      const hash = await bcrypt.hash(userCreateDto.password, salt);
+      const userCreated = repository.create({
+        ...userCreateDto,
+        password: hash,
+        roles,
+      });
+      userCreated.createdBy = 0;
+      const saved = await repository.save(userCreated);
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'USER',
+          entityId: saved.idUser,
+          action: 'CREATE',
+          before: null,
+          after: { isActive: saved.isActive ?? true, roleIds: roles.map((role) => role.idRole) },
+        });
+      return saved;
     });
-    userCreated.createdBy = 0;
-    return this.userRepository.save(userCreated);
   }
 
   async getOneByEmail(email: string) {
@@ -234,8 +255,8 @@ export class UsersService {
     });
   }
 
-  async getOneByUsername(username: string) {
-    return this.userRepository.findOne({
+  async getOneByUsername(username: string, manager?: EntityManager) {
+    return (manager?.getRepository(User) ?? this.userRepository).findOne({
       where: { username, isActive: true },
       relations: {
         roles: {
@@ -269,27 +290,47 @@ export class UsersService {
     });
   }
 
-  async assignRoles(idUser: number, roleNames: string[]) {
-    const user = await this.userRepository.findOne({
-      where: { idUser, isActive: true },
-      relations: ['roles'],
+  async assignRoles(idUser: number, roleNames: string[], actorId?: number) {
+    return this.userRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(User);
+      if (actorId !== undefined)
+        await repository.findOne({ where: { idUser }, lock: { mode: 'pessimistic_write' } });
+      const user = await repository.findOne({
+        where: { idUser, isActive: true },
+        relations: ['roles'],
+      });
+      if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
+      const before = { roleIds: user.roles?.map((role) => role.idRole) ?? [] };
+      for (const rn of roleNames) {
+        const role = await this.rolesService.getOneByName(
+          rn.toUpperCase(),
+          actorId === undefined ? undefined : manager,
+        );
+        if (!role) throw new BadRequestException(`No encontramos el rol «${rn}».`);
+
+        const alreadyAssigned = user.roles?.some((r) => r.name === rn);
+        if (alreadyAssigned) throw new BadRequestException(`El usuario ya tiene el rol «${rn}».`);
+
+        user.roles?.push(role);
+      }
+
+      user.updatedAt = new Date();
+      const saved = await repository.save(user);
+      const after = { roleIds: saved.roles?.map((role) => role.idRole) ?? [] };
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'USER_ROLE',
+          entityId: saved.idUser,
+          action: 'UPDATE',
+          before: before,
+          after,
+          metadata: administrativeMembershipDelta(before.roleIds, after.roleIds),
+        });
+      return saved;
     });
-    if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
-    for (const rn of roleNames) {
-      const role = await this.rolesService.getOneByName(rn.toUpperCase());
-      if (!role) throw new BadRequestException(`No encontramos el rol «${rn}».`);
-
-      const alreadyAssigned = user.roles?.some((r) => r.name === rn);
-      if (alreadyAssigned) throw new BadRequestException(`El usuario ya tiene el rol «${rn}».`);
-
-      user.roles?.push(role);
-    }
-
-    user.updatedAt = new Date();
-    return this.userRepository.save(user);
   }
 
-  async delete(idUser: number) {
+  async delete(idUser: number, actorId?: number) {
     return this.userRepository.manager.transaction(async (manager) => {
       const repository = manager.getRepository(User);
       const user = await repository.findOne({
@@ -298,7 +339,7 @@ export class UsersService {
       });
       if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
       user.isActive = false;
-      await manager.getRepository(UserSession).update(
+      const revoked = await manager.getRepository(UserSession).update(
         { user: { idUser }, isActive: true },
         {
           isActive: false,
@@ -306,51 +347,78 @@ export class UsersService {
           revokedReason: SessionRevokeReasons.ADMIN_ACTION,
         },
       );
-      return repository.save(user);
+      const saved = await repository.save(user);
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'USER',
+          entityId: saved.idUser,
+          action: 'UPDATE',
+          before: { isActive: true },
+          after: { isActive: false },
+          metadata: { processedCount: revoked.affected ?? 0 },
+        });
+      return saved;
     });
   }
 
-  async reactivate(idUser: number) {
-    const user = await this.userRepository.findOne({
-      where: { idUser: idUser, isActive: false },
+  async reactivate(idUser: number, actorId?: number) {
+    return this.userRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(User);
+      const user = await repository.findOne({
+        where: { idUser, isActive: false },
+        ...(actorId === undefined ? {} : { lock: { mode: 'pessimistic_write' as const } }),
+      });
+      if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
+      user.isActive = true;
+      const saved = await repository.save(user);
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'USER',
+          entityId: saved.idUser,
+          action: 'UPDATE',
+          before: { isActive: false },
+          after: { isActive: true },
+        });
+      return saved;
     });
-    if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
-    user.isActive = true;
-    return this.userRepository.save(user);
   }
 
-  async update(idUser: number, dto: UserUpdateDto) {
-    const user = await this.userRepository.findOne({ where: { idUser, isActive: true } });
-    if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
-    for (const field of ['email', 'username'] as const) {
-      if (dto[field] !== undefined) {
-        const duplicate = await this.userRepository.findOne({ where: { [field]: dto[field] } });
-        if (duplicate && duplicate.idUser !== idUser)
-          throw new BadRequestException(
-            field === 'email'
-              ? 'Ese correo electrónico ya está en uso.'
-              : 'Ese nombre de usuario ya está en uso.',
-          );
+  async update(idUser: number, dto: UserUpdateDto, actorId?: number) {
+    return this.userRepository.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(User);
+      const user = await repository.findOne({
+        where: { idUser, isActive: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
+      for (const field of ['email', 'username'] as const) {
+        if (dto[field] !== undefined) {
+          const duplicate = await repository.findOne({ where: { [field]: dto[field] } });
+          if (duplicate && duplicate.idUser !== idUser)
+            throw new BadRequestException(
+              field === 'email'
+                ? 'Ese correo electrónico ya está en uso.'
+                : 'Ese nombre de usuario ya está en uso.',
+            );
+        }
       }
-    }
-    // Explicit fields keep role assignment behind its own permission.
-    const { email, username, name, lastname, ci, ru, password } = dto;
-    this.userRepository.merge(user, { email, username, name, lastname, ci, ru });
-    let saved: User;
-    if (password !== undefined) {
-      this.assertPasswordPolicy(password);
-      saved = await this.userRepository.manager.transaction(async (manager) => {
-        const repository = manager.getRepository(User);
+      const fields = ['email', 'username', 'name', 'lastname', 'ci', 'ru'] as const;
+      const previous = Object.fromEntries(fields.map((field) => [field, user[field]]));
+      const { email, username, name, lastname, ci, ru, password } = dto;
+      repository.merge(user, { email, username, name, lastname, ci, ru });
+      let passwordChanged = false;
+      let sessionsRevoked = 0;
+      if (password !== undefined) {
+        this.assertPasswordPolicy(password);
         const current = await repository.findOne({
           where: { idUser, isActive: true },
           select: { idUser: true, password: true },
-          lock: { mode: 'pessimistic_write' },
         });
         if (!current) throw new BadRequestException('No encontramos el usuario solicitado.');
-        const changed = !(await bcrypt.compare(password, current.password));
-        if (changed) {
+        passwordChanged = !(await bcrypt.compare(password, current.password));
+        if (passwordChanged) {
           user.password = await bcrypt.hash(password, 10);
-          await manager.getRepository(UserSession).update(
+          const revoked = await manager.getRepository(UserSession).update(
             { user: { idUser }, isActive: true },
             {
               isActive: false,
@@ -358,20 +426,48 @@ export class UsersService {
               revokedReason: SessionRevokeReasons.PASSWORD_CHANGED,
             },
           );
+          sessionsRevoked = revoked.affected ?? 0;
         }
-        return repository.save(user);
-      });
-    } else saved = await this.userRepository.save(user);
-    return {
-      idUser: saved.idUser,
-      email: saved.email,
-      username: saved.username,
-      name: saved.name,
-      lastname: saved.lastname,
-      ci: saved.ci,
-      ru: saved.ru,
-      isActive: saved.isActive,
-    };
+      }
+      const saved = await repository.save(user);
+      const changed = {
+        emailChanged: saved.email !== previous.email,
+        usernameChanged: saved.username !== previous.username,
+        nameChanged: saved.name !== previous.name,
+        lastnameChanged: saved.lastname !== previous.lastname,
+        ciChanged: saved.ci !== previous.ci,
+        ruChanged: saved.ru !== previous.ru,
+        passwordChanged,
+      };
+
+      if (actorId !== undefined)
+        await recordAdministrativeChange(this.audit, manager, actorId, {
+          entityType: 'USER',
+          entityId: saved.idUser,
+          action: 'UPDATE',
+          before: {
+            emailChanged: false,
+            usernameChanged: false,
+            nameChanged: false,
+            lastnameChanged: false,
+            ciChanged: false,
+            ruChanged: false,
+            passwordChanged: false,
+          },
+          after: changed,
+          metadata: { processedCount: sessionsRevoked },
+        });
+      return {
+        idUser: saved.idUser,
+        email: saved.email,
+        username: saved.username,
+        name: saved.name,
+        lastname: saved.lastname,
+        ci: saved.ci,
+        ru: saved.ru,
+        isActive: saved.isActive,
+      };
+    });
   }
 
   private validateImportRole(roleName: string): string {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type {
   IAssistantGradeScheme,
@@ -15,13 +15,22 @@ import {
   reactivateAssistantGradeScheme,
 } from '@/api/assistant-grade-schemes.service';
 
+import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
+
 export function useAssistantGradeScheme(idCourse: number | null, idEnrollment?: number) {
   const [scheme, setScheme] = useState<IAssistantGradeScheme | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [requestedCourse, setRequestedCourse] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const request = useRef<AbortController>();
 
   const load = useCallback(async () => {
+    request.current?.abort();
+    setError(undefined);
+    setRequestedCourse(idCourse);
+
     if (!idCourse) {
       setScheme(null);
       setLoading(false);
@@ -29,19 +38,26 @@ export function useAssistantGradeScheme(idCourse: number | null, idEnrollment?: 
       return;
     }
 
+    const controller = new AbortController();
+
+    request.current = controller;
     setLoading(true);
 
     try {
-      const data = await getMyAssistantGradeScheme(idCourse, idEnrollment);
+      const data = await getMyAssistantGradeScheme(idCourse, idEnrollment, controller.signal);
 
-      setScheme(data);
+      if (!controller.signal.aborted) setScheme(data);
+    } catch (cause) {
+      if (!controller.signal.aborted) setError(getApiErrorMessage(cause));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [idCourse, idEnrollment]);
 
   useEffect(() => {
     void load();
+
+    return () => request.current?.abort();
   }, [load]);
 
   const create = async (data: IAssistantGradeSchemeCreate) => {
@@ -99,9 +115,10 @@ export function useAssistantGradeScheme(idCourse: number | null, idEnrollment?: 
   };
 
   return {
-    scheme,
-    loading,
+    scheme: requestedCourse === idCourse ? scheme : null,
+    loading: idCourse !== null && (loading || requestedCourse !== idCourse),
     saving,
+    error,
     create,
     update,
     load,

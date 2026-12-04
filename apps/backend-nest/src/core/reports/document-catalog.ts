@@ -61,7 +61,7 @@ export const documentCatalog = {
 } as const;
 
 export const templateHashes = {
-  label: '2424a83d8d80c3497d1b4a82a8399a2f820125f89924751d0ea9080ea30bddd2',
+  label: '28616e2529c7d2fa9b31fe8e954c98f6d3e8e168d69d7dd2ca2001653ceeb9f8',
   letter: '1bb3349240c990adff25e07d3745a7e1a9b3a05d34b4b4db6c5eed2f2ce54626',
   dsa: '771f234d1932e64098e12bf7be08de8fae52510cc2bff39b94aea50e027eae54',
   final: '939a8872c0b6305ee2f67e54bcf53038914bad3c0d55d112cc25c83e7ad9c05b',

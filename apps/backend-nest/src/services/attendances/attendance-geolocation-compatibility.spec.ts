@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { attendanceAcademicDate } from '@common/utils/attendance-session-policy';
 import { ForbiddenException } from '@nestjs/common';
 import { Repository, EntityManager } from 'typeorm';
@@ -33,10 +34,24 @@ function fixture(mode = Mode.MANUAL) {
   };
   const sessions = {
     findOne: jest.fn().mockResolvedValue(session),
+    findOneBy: jest.fn().mockResolvedValue(session),
+    findOneByOrFail: jest.fn().mockResolvedValue(session),
+    delete: jest.fn().mockResolvedValue({ affected: 1 }),
     create: jest.fn((value: unknown) => value),
     save: jest.fn((value: unknown) => Promise.resolve(value)),
+    manager: {
+      transaction: (work: (manager: EntityManager) => Promise<unknown>): Promise<unknown> =>
+        work({
+          getRepository: (entity: unknown): unknown => {
+            if (entity === Attendance) return records;
+            if (entity === Enrollment) return enrollments;
+            return sessions;
+          },
+        } as EntityManager),
+    },
   };
   const records = {
+    findOneBy: jest.fn().mockResolvedValue({ idAttendance: 1 }),
     find: jest.fn<Promise<DeepPartial<Attendance>[]>, []>().mockResolvedValue([]),
     upsert: jest.fn(),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
@@ -50,6 +65,8 @@ function fixture(mode = Mode.MANUAL) {
     sessions as unknown as Repository<AttendanceSession>,
     records as unknown as Repository<Attendance>,
     enrollments as unknown as Repository<Enrollment>,
+    undefined,
+    Object.assign(new AuditService(), { record: jest.fn(), recordMany: jest.fn() }),
   );
   return { service, sessions, records, enrollments, session };
 }

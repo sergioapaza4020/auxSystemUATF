@@ -59,7 +59,7 @@ export function StudentEnrollmentView({
   return (
     <Stack spacing={3}>
       <EnrollmentHeader enrollment={enrollment} />
-      <SectionNavigation label='Secciones de la matrícula' items={sections} scrollable />
+      <SectionNavigation label='Secciones de la matrícula' items={sections} responsive />
       <Box component='section' id={sectionIds.attendance} aria-label='Registro de asistencia' tabIndex={-1}>
         <StudentAttendanceCheckIn enrollment={enrollment} onAcademicRefresh={refreshAttendance} />
       </Box>

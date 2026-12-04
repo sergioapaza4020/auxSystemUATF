@@ -11,6 +11,7 @@ import { ActivitiesModule } from '../activities/activities.module';
 import { BulkOperationsModule } from '../bulk-operations/bulk-operations.module';
 import { GradeImportController } from 'src/controllers/grades/grade-import.controller';
 import { GradeImportService } from 'src/services/grades/grade-import.service';
+import { AuditModule } from '../audit/audit.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { GradeImportService } from 'src/services/grades/grade-import.service';
     EnrollmentsModule,
     ActivitiesModule,
     BulkOperationsModule,
+    AuditModule,
   ],
   providers: [GradesService, GradeImportService],
   controllers: [GradesController, GradeImportController],

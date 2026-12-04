@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { BulkOperationsModule } from '../bulk-operations/bulk-operations.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -8,7 +9,7 @@ import { CareerStudentImportService } from 'src/services/careers/career-student-
 import { CareerStudentImportController } from 'src/controllers/careers/career-student-import.controller';
 
 @Module({
-  imports: [BulkOperationsModule, TypeOrmModule.forFeature([Career])],
+  imports: [AuditModule, BulkOperationsModule, TypeOrmModule.forFeature([Career])],
   providers: [CareersService, CareerStudentImportService],
   controllers: [CareersController, CareerStudentImportController],
   exports: [CareersService],

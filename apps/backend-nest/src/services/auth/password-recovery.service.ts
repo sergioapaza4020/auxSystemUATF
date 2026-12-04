@@ -1,3 +1,5 @@
+import { AuditService } from '../audit/audit.service';
+import { recordAdministrativeChange } from '../audit/administrative-audit';
 import {
   BadRequestException,
   HttpException,
@@ -40,6 +42,7 @@ export class PasswordRecoveryService {
     private readonly db: DataSource,
     private readonly config: ConfigService,
     private readonly mail: MailService,
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   private digest(scope: string, value: string) {
@@ -162,7 +165,22 @@ export class PasswordRecoveryService {
           throw new BadRequestException(
             'La cuenta necesita un correo confirmado para usar la recuperación.',
           );
-        return (await this.reserve(manager, idUser, address, id, digest)) ? address : null;
+        const correlationId = randomUUID();
+        if (!(await this.reserve(manager, idUser, address, id, digest, correlationId))) return null;
+        await recordAdministrativeChange(
+          this.audit,
+          manager,
+          actor.idUser,
+          {
+            entityType: 'PASSWORD_RECOVERY',
+            entityId: idUser,
+            action: 'CREATE',
+            before: null,
+            after: { reserved: true },
+          },
+          correlationId,
+        );
+        return address;
       });
       if (!email) throw new HttpException('Espera antes de solicitar otro restablecimiento.', 429);
       if (!(await this.deliver(id, email, code, link)))
@@ -263,6 +281,7 @@ export class PasswordRecoveryService {
     email: string,
     id: string,
     digest: string,
+    auditCorrelationId?: string,
   ) {
     const [account]: { allowed: boolean }[] = await manager.query(
       `
@@ -282,10 +301,10 @@ export class PasswordRecoveryService {
     );
     await manager.query(
       `
-        INSERT INTO password_recovery_requests(id, id_user, email, code_digest, expires_at, state)
-        VALUES ($1, $2, $3, $4, clock_timestamp() + interval '10 minutes', 'pending')
+        INSERT INTO password_recovery_requests(id, id_user, email, code_digest, expires_at, state, audit_correlation_id)
+        VALUES ($1, $2, $3, $4, clock_timestamp() + interval '10 minutes', 'pending', $5)
       `,
-      [id, idUser, email, digest],
+      [id, idUser, email, digest, auditCorrelationId ?? null],
     );
     return true;
   }
@@ -375,6 +394,7 @@ export class PasswordRecoveryService {
           state: true,
           expiresAt: true,
           proofDigest: true,
+          auditCorrelationId: true,
         },
       };
       const candidate = await requests.findOne(options);
@@ -398,7 +418,7 @@ export class PasswordRecoveryService {
       if (locked.expiresAt.getTime() <= Date.now()) return { error: 'invalid' };
 
       await users.update(user.idUser, { password, updatedBy: user.idUser });
-      await manager.getRepository(UserSession).update(
+      const revoked = await manager.getRepository(UserSession).update(
         { user: { idUser: user.idUser }, isActive: true },
         {
           isActive: false,
@@ -416,6 +436,21 @@ export class PasswordRecoveryService {
       `,
         [dto.id, user.idUser],
       );
+      if (locked.auditCorrelationId)
+        await recordAdministrativeChange(
+          this.audit,
+          manager,
+          user.idUser,
+          {
+            entityType: 'PASSWORD_RECOVERY',
+            entityId: user.idUser,
+            action: 'UPDATE',
+            before: { consumed: false },
+            after: { consumed: true },
+            metadata: { processedCount: revoked.affected ?? 0 },
+          },
+          locked.auditCorrelationId,
+        );
       return { email: locked.email };
     });
     if (outcome.error === 'limited')

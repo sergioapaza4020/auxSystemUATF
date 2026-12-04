@@ -32,6 +32,9 @@ export class PasswordRecoveryRequest {
   })
   user: User;
 
+  @Column({ name: 'audit_correlation_id', type: 'uuid', nullable: true })
+  auditCorrelationId: string | null;
+
   @Column({ type: 'varchar', length: 254 })
   email: string;
 

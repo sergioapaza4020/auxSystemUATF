@@ -12,7 +12,6 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
 import { SessionsService } from 'src/services/sessions/sessions.service';
-import { User } from 'src/entities/users/users.entity';
 import { LogoutDto } from 'src/dtos/sessions/logout.dto';
 import { SessionQueryDto } from 'src/dtos/sessions/session-query.dto';
 import { Permissions } from '@core/decorators/permissions/permissions.decorator';
@@ -95,8 +94,8 @@ export class SessionsController {
 
   @Permissions('sessions.revoke-all')
   @Patch('revoke-all')
-  async revokeAllSessions(@CurrentUser() user: User) {
-    await this.sessionsService.revokeAllSessions(user.idUser);
+  async revokeAllSessions(@CurrentUser() user: JwtPayload) {
+    await this.sessionsService.revokeAllSessions(user.idUser, undefined, user.idUser);
 
     return {
       message: 'Se cerraron todas las sesiones.',

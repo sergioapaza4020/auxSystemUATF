@@ -24,6 +24,12 @@ type RenderMenuIconParams = {
   isBreakpointReached?: boolean;
 };
 
+export function isMenuItemActive(pathname: string, href: string, exactMatch = true, activeUrl?: string) {
+  return exactMatch
+    ? pathname === href
+    : !!activeUrl && (pathname === activeUrl || pathname.startsWith(activeUrl + '/'));
+}
+
 export const confirmUrlInChildren = (children: ChildrenType['children'], url: string): boolean => {
   if (!children) {
     return false;
@@ -37,13 +43,11 @@ export const confirmUrlInChildren = (children: ChildrenType['children'], url: st
     const { component, href, exactMatch, activeUrl, children: subChildren } = children.props;
 
     if (component && component.props.href) {
-      return exactMatch === true || exactMatch === undefined
-        ? component.props.href === url
-        : activeUrl && url.includes(activeUrl);
+      return isMenuItemActive(url, component.props.href, exactMatch, activeUrl);
     }
 
     if (href) {
-      return exactMatch === true || exactMatch === undefined ? href === url : activeUrl && url.includes(activeUrl);
+      return isMenuItemActive(url, href, exactMatch, activeUrl);
     }
 
     if (subChildren) {

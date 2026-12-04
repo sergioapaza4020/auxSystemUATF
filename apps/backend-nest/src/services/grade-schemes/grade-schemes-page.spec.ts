@@ -1,9 +1,8 @@
-import { DataSource, Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
+import { DataSource } from 'typeorm';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { GradeScheme } from 'src/entities/grade-schemes/grade-schemes.entity';
-import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
-import { Enrollment } from 'src/entities/enrollments/enrollments.entity';
 import { GradeSchemeQueryDto } from 'src/dtos/grade-schemes/grade-scheme-query.dto';
 import { RecordStatus } from 'src/dtos/common/status-query.dto';
 import { GradeSchemesService } from './grade-schemes.service';
@@ -34,12 +33,7 @@ describe('Global grade schemes pagination', () => {
         },
       ] as GradeScheme[];
       jest.spyOn(qb, 'getManyAndCount').mockResolvedValue([schemes, 31]);
-      const service = new GradeSchemesService(
-        repo,
-        {} as Repository<GradeSchemeDetail>,
-        {} as Repository<Enrollment>,
-        source,
-      );
+      const service = new GradeSchemesService(repo, source, new AuditService());
       const result = await service.getPage({
         page,
         limit: 5,
@@ -70,12 +64,7 @@ describe('Global grade schemes pagination', () => {
     const qb = repo.createQueryBuilder('scheme');
     jest.spyOn(repo, 'createQueryBuilder').mockReturnValue(qb);
     jest.spyOn(qb, 'getManyAndCount').mockResolvedValue([[], 0]);
-    const service = new GradeSchemesService(
-      repo,
-      {} as Repository<GradeSchemeDetail>,
-      {} as Repository<Enrollment>,
-      source,
-    );
+    const service = new GradeSchemesService(repo, source, new AuditService());
     await service.getPage({ sortBy: 'idGradeScheme', sortOrder: 'ASC' });
     expect(qb.expressionMap.orderBys).toEqual({ 'scheme.idGradeScheme': 'ASC' });
   });

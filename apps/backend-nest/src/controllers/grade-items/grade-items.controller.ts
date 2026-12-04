@@ -41,14 +41,20 @@ export class GradeItemsController {
 
   @Permissions('grade-item.delete')
   @Delete(':idGradeSchemeItem')
-  async delete(@Param('idGradeSchemeItem', ParseIntPipe) idGradeSchemeItem: number) {
-    return await this.GradeItemsService.delete(idGradeSchemeItem);
+  async delete(
+    @Param('idGradeSchemeItem', ParseIntPipe) idGradeSchemeItem: number,
+    @CurrentUser() user: User,
+  ) {
+    return await this.GradeItemsService.delete(idGradeSchemeItem, user.idUser);
   }
 
   @Permissions('grade-item.reactivate')
   @Patch('reactivate/:idGradeSchemeItem')
-  async reactivate(@Param('idGradeSchemeItem', ParseIntPipe) idGradeSchemeItem: number) {
-    return await this.GradeItemsService.reactivate(idGradeSchemeItem);
+  async reactivate(
+    @Param('idGradeSchemeItem', ParseIntPipe) idGradeSchemeItem: number,
+    @CurrentUser() user: User,
+  ) {
+    return await this.GradeItemsService.reactivate(idGradeSchemeItem, user.idUser);
   }
 
   @Permissions('grade-item.update')
@@ -56,7 +62,8 @@ export class GradeItemsController {
   async update(
     @Param('idGradeItem', ParseIntPipe) idGradeItem: number,
     @Body() dto: GradeItemUpdateDto,
+    @CurrentUser() user: User,
   ) {
-    return this.GradeItemsService.update(idGradeItem, dto);
+    return this.GradeItemsService.update(idGradeItem, dto, user.idUser);
   }
 }

@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BulkOperationsModule } from '../bulk-operations/bulk-operations.module';
 import { AttendanceImportController } from 'src/controllers/attendances/attendance-import.controller';
@@ -21,6 +22,7 @@ import { AttendanceQrTokenService } from 'src/services/attendances/attendance-qr
 
 @Module({
   imports: [
+    AuditModule,
     BulkOperationsModule,
     UserImportQueueModule,
     TypeOrmModule.forFeature([

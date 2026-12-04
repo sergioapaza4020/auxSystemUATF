@@ -22,23 +22,21 @@ function expandLabels(
   data: Extract<PresentationDocument, { type: 'label' }>,
 ): XmlEdit[] {
   const { assistant, teacher, subject, code } = data.identity;
-  const lines = [
-    data.career,
-    subject,
-    code,
-    `Univ. ${assistant ?? ''}`,
-    `Ing. ${teacher ?? ''}`,
-  ].reduce((sum, value) => {
-    // Reserve the label column on the first line and the full width on continuations.
-    return (value ?? '').split(/\r\n?|\n/).reduce((extra, line, index) => {
-      const width = [...line].reduce(
-        (total, char) =>
-          total + (/\s/u.test(char) ? 4 : /[MW@]/u.test(char) ? 14 : /\p{Lu}/u.test(char) ? 10 : 8),
-        0,
-      );
-      return extra + (index ? 1 : 0) + Math.ceil(Math.max(0, width - (index ? 475 : 330)) / 475);
-    }, sum);
-  }, 0);
+  const lines = [data.career, subject, code, `Univ. ${assistant ?? ''}`, teacher].reduce(
+    (sum, value) => {
+      // Reserve the label column on the first line and the full width on continuations.
+      return (value ?? '').split(/\r\n?|\n/).reduce((extra, line, index) => {
+        const width = [...line].reduce(
+          (total, char) =>
+            total +
+            (/\s/u.test(char) ? 4 : /[MW@]/u.test(char) ? 14 : /\p{Lu}/u.test(char) ? 10 : 8),
+          0,
+        );
+        return extra + (index ? 1 : 0) + Math.ceil(Math.max(0, width - (index ? 475 : 330)) / 475);
+      }, sum);
+    },
+    0,
+  );
   if (!lines) return [];
   const delta = lines * 20;
   if (delta > 150)

@@ -42,8 +42,11 @@ export class GradeSchemesController {
 
   @Permissions('grade-scheme.create')
   @Post()
-  async create(@Body() gradeSchemeCreateDto: GradeSchemeCreateDto) {
-    return this.gradeSchemesService.create(gradeSchemeCreateDto);
+  async create(
+    @Body() gradeSchemeCreateDto: GradeSchemeCreateDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.gradeSchemesService.create(gradeSchemeCreateDto, user.idUser);
   }
 
   @Permissions('grade-scheme.create')
@@ -73,19 +76,20 @@ export class GradeSchemesController {
   async update(
     @Param('idGradeScheme') idGradeScheme: number,
     @Body() gradeSchemeUpdateDto: GradeSchemeUpdateDto,
+    @CurrentUser() user: JwtPayload,
   ) {
-    return this.gradeSchemesService.update(idGradeScheme, gradeSchemeUpdateDto);
+    return this.gradeSchemesService.update(idGradeScheme, gradeSchemeUpdateDto, user.idUser);
   }
 
   @Permissions('grade-scheme.delete')
   @Delete(':idGradeScheme')
-  async delete(@Param('idGradeScheme') idGradeScheme: number) {
-    return this.gradeSchemesService.delete(idGradeScheme);
+  async delete(@Param('idGradeScheme') idGradeScheme: number, @CurrentUser() user: JwtPayload) {
+    return this.gradeSchemesService.delete(idGradeScheme, user.idUser);
   }
 
   @Permissions('grade-scheme.reactivate')
   @Patch('reactivate/:idGradeScheme')
-  async reactivate(@Param('idGradeScheme') idGradeScheme: number) {
-    return this.gradeSchemesService.reactivate(idGradeScheme);
+  async reactivate(@Param('idGradeScheme') idGradeScheme: number, @CurrentUser() user: JwtPayload) {
+    return this.gradeSchemesService.reactivate(idGradeScheme, user.idUser);
   }
 }

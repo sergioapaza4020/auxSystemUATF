@@ -25,6 +25,10 @@ type ReportArchiveErrorPayload = {
   message?: string | string[];
 };
 
+function hasMediaType(header: unknown, expected: string) {
+  return typeof header === 'string' && header.split(';', 1)[0].trim().toLowerCase() === expected;
+}
+
 export async function downloadPresentationDocument(
   id: number,
   type: PresentationDocument,
@@ -40,7 +44,7 @@ export async function downloadPresentationDocument(
     const signature = new Uint8Array(await data.slice(0, 4).arrayBuffer());
     const mediaType: unknown = headers['content-type'];
 
-    if (mediaType !== DOCX_MIME || ![80, 75, 3, 4].every((byte, index) => signature[index] === byte))
+    if (!hasMediaType(mediaType, DOCX_MIME) || ![80, 75, 3, 4].every((byte, index) => signature[index] === byte))
       throw new Error('El servidor no entregó un documento Word válido.');
 
     const disposition: unknown = headers['content-disposition'];
@@ -105,6 +109,8 @@ export async function downloadPresentationDocument(
         throw new Error('Los textos del rotulado exceden el espacio disponible para imprimir ambos cuadros.');
 
       if (payload?.code === 'REPORT_DOCUMENT_INVALID') {
+        if (typeof payload.message === 'string' && payload.message.trim()) throw new Error(payload.message);
+
         const locations = payload.issues?.map(({ location }) => location) ?? [];
 
         if (locations.includes('tamaño del contrato'))
@@ -133,8 +139,7 @@ export async function downloadAllPresentationDocuments(id: number, params: { con
     const mediaType: unknown = headers['content-type'];
 
     if (
-      typeof mediaType !== 'string' ||
-      mediaType.split(';', 1)[0].trim() !== ZIP_MIME ||
+      !hasMediaType(mediaType, ZIP_MIME) ||
       ![80, 75, 3, 4].every((byte, index) => signature[index] === byte) ||
       data.size === 0
     )

@@ -1,3 +1,4 @@
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Server } from 'node:http';
@@ -324,6 +325,13 @@ describePg('COMB-3 backend on verified disposable PostgreSQL with real JWT sessi
     expect(mark.markedBy?.idUser).toBe(2);
     expect(mark.accuracy).toBe('10.00');
     expect(mark.distanceMeters).toBe('0.00');
+    const [reference, duplicate] = await source.getRepository(AuditLog).findBy({
+      entityType: 'ATTENDANCE',
+      entityId: String(mark.idAttendance),
+    });
+    expect(duplicate).toBeUndefined();
+    expect(reference).toMatchObject({ action: 'REFERENCE', before: null, after: null });
+    expect(reference.attendanceAuditEventId).toBeGreaterThan(0);
     const consumed = await source
       .getRepository(AttendanceCombinedAuthorization)
       .findOneByOrFail({ attendanceSession: { idAttendanceSession: id } });
@@ -678,37 +686,39 @@ describePg('COMB-3 backend on verified disposable PostgreSQL with real JWT sessi
       await expect(api.deleteAttendance(1, id, 2)).rejects.toThrow();
     },
   );
-  it.each(['attendances', 'attendance_combined_authorizations', 'attendance_audit_events'])(
-    'rolls back mark, consumption and audit when %s fails',
-    async (table) => {
-      const id = await open();
-      const nonce = await authorization(id);
-      await source.query(
-        `CREATE FUNCTION public.comb3_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic COMB failure'; END $$`,
+  it.each([
+    'attendances',
+    'attendance_combined_authorizations',
+    'attendance_audit_events',
+    'audit_logs',
+  ])('rolls back mark, consumption and audit when %s fails', async (table) => {
+    const id = await open();
+    const nonce = await authorization(id);
+    await source.query(
+      `CREATE FUNCTION public.comb3_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic COMB failure'; END $$`,
+    );
+    await source.query(
+      `CREATE TRIGGER comb3_fault BEFORE ${table === 'attendance_combined_authorizations' ? 'UPDATE' : 'INSERT'} ON ${table} FOR EACH ROW EXECUTE FUNCTION public.comb3_fault()`,
+    );
+    try {
+      await expect(api.combinedCheckIn(2, id, payload(nonce))).rejects.toThrow(
+        'synthetic COMB failure',
       );
-      await source.query(
-        `CREATE TRIGGER comb3_fault BEFORE ${table === 'attendance_combined_authorizations' ? 'UPDATE' : 'INSERT'} ON ${table} FOR EACH ROW EXECUTE FUNCTION public.comb3_fault()`,
-      );
-      try {
-        await expect(api.combinedCheckIn(2, id, payload(nonce))).rejects.toThrow(
-          'synthetic COMB failure',
-        );
-      } finally {
-        await source.query(`DROP TRIGGER comb3_fault ON ${table}`);
-        await source.query('DROP FUNCTION public.comb3_fault()');
-      }
-      expect(await rowCount('attendances', id)).toBe(0);
-      expect(await rowCount('attendance_audit_events', id)).toBe(0);
-      expect(
-        (
-          await source
-            .getRepository(AttendanceCombinedAuthorization)
-            .findOneByOrFail({ attendanceSession: { idAttendanceSession: id } })
-        ).consumedAt,
-      ).toBeNull();
-      await api.combinedCheckIn(2, id, payload(nonce));
-    },
-  );
+    } finally {
+      await source.query(`DROP TRIGGER comb3_fault ON ${table}`);
+      await source.query('DROP FUNCTION public.comb3_fault()');
+    }
+    expect(await rowCount('attendances', id)).toBe(0);
+    expect(await rowCount('attendance_audit_events', id)).toBe(0);
+    expect(
+      (
+        await source
+          .getRepository(AttendanceCombinedAuthorization)
+          .findOneByOrFail({ attendanceSession: { idAttendanceSession: id } })
+      ).consumedAt,
+    ).toBeNull();
+    await api.combinedCheckIn(2, id, payload(nonce));
+  });
   it('rolls back an entire manual batch when a later student is invalid', async () => {
     const id = await open();
     await rejectCode(

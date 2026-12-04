@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { In } from 'typeorm';
 import * as roster from '@common/utils/student-roster';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -77,6 +78,8 @@ function fixture(statuses: S[] = [], total = 9, weight = 0.5) {
     sessions as unknown as Repository<AttendanceSession>,
     attendances as unknown as Repository<Attendance>,
     enrollments as unknown as Repository<Enrollment>,
+    undefined,
+    Object.assign(new AuditService(), { record: jest.fn(), recordMany: jest.fn() }),
   );
   return { service, sessions, enrollments, attendances, assistant, student, session, aggregate };
 }

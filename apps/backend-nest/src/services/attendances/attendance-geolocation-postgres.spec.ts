@@ -1,3 +1,5 @@
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
+import { CreateAuditLogs1796313600000 } from 'src/database/migrations/1796313600000-CreateAuditLogs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -119,7 +121,7 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
       username: 'attendance_test',
       database: 'postgres',
       synchronize: false,
-      entities: attendancePostgresEntities,
+      entities: [...attendancePostgresEntities, AuditLog],
     });
     await source.initialize();
     runner = source.createQueryRunner();
@@ -133,6 +135,7 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
     await new AttendanceObservation1791662400000().up(runner);
     await session({ id_assistant_enrollment: 1 });
     await mark({ id_attendance_session: 1, id_enrollment: 2, observation: 'Historical' });
+    await new CreateAuditLogs1796313600000().up(runner);
     await migration.up(runner);
     await runner.query(`ALTER TABLE enrollments ADD id_user integer, ADD id_course integer,
       ADD id_semester integer, ADD role varchar, ADD is_active boolean DEFAULT true`);
@@ -636,6 +639,19 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
       'registrationMethod',
       'status',
     ]);
+    const event = await source.getRepository(AuditLog).findOneByOrFail({
+      entityType: 'ATTENDANCE',
+      entityId: String(result.idAttendance),
+    });
+    expect(event).toMatchObject({
+      action: 'CREATE',
+      actorId: 4,
+      enrollmentId: 12,
+      attendanceSessionId: f.sessionId,
+      before: null,
+      after: { status: 'PRESENT', method: 'GEOLOCATION', observationDigest: null },
+    });
+    expect(Object.keys(event.after!)).toHaveLength(3);
     const [stored] = await queryRows('SELECT * FROM attendances WHERE id_attendance = $1', [
       result.idAttendance,
     ]);

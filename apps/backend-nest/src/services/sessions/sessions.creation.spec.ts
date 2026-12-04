@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { matchesRefresh } from '@common/utils/refresh-digest';
@@ -35,6 +36,7 @@ describe('Transactional session issuance', () => {
     );
     const module = await Test.createTestingModule({
       providers: [
+        AuditService,
         SessionsService,
         { provide: getRepositoryToken(UserSession), useValue: { manager: { transaction } } },
       ],

@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { EntityManager } from 'typeorm';
 import { Course } from 'src/entities/courses/courses.entity';
 import { Test } from '@nestjs/testing';
@@ -14,6 +15,7 @@ describe('ActivitiesService', () => {
     const module = await Test.createTestingModule({
       providers: [
         ActivitiesService,
+        { provide: AuditService, useValue: { record: jest.fn() } },
         { provide: getRepositoryToken(Activity), useValue: { find } },
         { provide: getRepositoryToken(Enrollment), useValue: {} },
         { provide: getRepositoryToken(GradeSchemeDetail), useValue: {} },
@@ -60,12 +62,29 @@ describe('Activity name validation', () => {
     };
     const save = jest.fn().mockImplementation((activity: Activity) => Promise.resolve(activity));
     const course = { findOneOrFail: jest.fn().mockResolvedValue({ idCourse: 5 }) };
-    const repository = { createQueryBuilder: jest.fn().mockReturnValue(query), save };
+    const repository = {
+      createQueryBuilder: jest.fn().mockReturnValue(query),
+      findOne: jest.fn().mockResolvedValue(existing),
+      findOneOrFail: jest.fn().mockResolvedValue(existing),
+      create: (data: Partial<Activity>) => Object.assign(new Activity(), data),
+      save,
+    };
     const manager = {
       query: jest.fn().mockResolvedValue(undefined),
-      getRepository: jest
-        .fn()
-        .mockImplementation((entity: unknown) => (entity === Course ? course : repository)),
+      getRepository: jest.fn().mockImplementation((entity: unknown) => {
+        if (entity === Course) return course;
+        if (entity === Enrollment)
+          return {
+            findOne: jest.fn().mockResolvedValue(assistantEnrollment),
+            findOneOrFail: jest.fn().mockResolvedValue(assistantEnrollment),
+          };
+        if (entity === GradeSchemeDetail)
+          return {
+            findOne: jest.fn().mockResolvedValue(detail),
+            findOneOrFail: jest.fn().mockResolvedValue(detail),
+          };
+        return repository;
+      }),
     } as unknown as EntityManager;
     const transaction = jest
       .fn()
@@ -75,6 +94,7 @@ describe('Activity name validation', () => {
     const module = await Test.createTestingModule({
       providers: [
         ActivitiesService,
+        { provide: AuditService, useValue: { record: jest.fn() } },
         {
           provide: getRepositoryToken(Activity),
           useValue: {
@@ -148,6 +168,6 @@ describe('Activity name validation', () => {
     await expect(
       ctx.service.create(5, 1, { name: '   ', gradeSchemeDetailId: 4, dueDate: '2026-10-20' }),
     ).rejects.toThrow('El nombre de la actividad no puede estar vacío');
-    expect(ctx.transaction).not.toHaveBeenCalled();
+    expect(ctx.save).not.toHaveBeenCalled();
   });
 });

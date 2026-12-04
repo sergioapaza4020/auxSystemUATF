@@ -1,5 +1,7 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import type { Server } from 'node:http';
 import { execFile } from 'node:child_process';
+import fs, { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { INestApplication } from '@nestjs/common';
@@ -19,6 +21,7 @@ import { createValidationPipe } from '@core/pipes/validation.pipe';
 import { ResponseInterceptor } from '@core/interceptors/response/response.interceptor';
 import { HttpExceptionFilter } from '@core/filters/http-exception/http-exception.filter';
 import { ReportsController } from 'src/controllers/reports/reports.controller';
+import { DocumentTemplateError } from 'src/core/reports/document-contract';
 import { DocumentTemplateService } from 'src/core/reports/document-template.service';
 import { AcademicReportDrafts1796140800000 } from 'src/database/migrations/1796140800000-AcademicReportDrafts';
 import { AcademicReportDraft } from 'src/entities/reports/academic-report-draft.entity';
@@ -113,6 +116,7 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
             enrollmentRepo,
           ),
         },
+        AuditService,
         EnrollmentsService,
         ReportContextService,
         ReportsService,
@@ -130,10 +134,20 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
     app = module.createNestApplication();
     app.setGlobalPrefix('api');
     app.enableCors(httpCorsOptions('http://127.0.0.1:4331'));
-    app.use((req: Request, _res: Response, next: NextFunction) => {
+    app.use((req: Request, res: Response, next: NextFunction) => {
       if (!req.headers.authorization && !req.headers.origin && !req.header('x-test-anonymous'))
         req.headers.authorization =
           'Bearer ' + token(req.header('x-test-no-permission') ? [] : permissions);
+      // Exercise a valid media-type variation in Edge while the HTTP tests use the default headers.
+      if (
+        req.headers.origin &&
+        req.method === 'GET' &&
+        /\/documents\/(?:rotulado|carta|dsa|final)$/.test(req.path)
+      )
+        res.setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document; charset=binary',
+        );
       next();
     });
     app.useGlobalGuards(new JwtAuthGuard(new Reflector()), new PermissionsGuard(new Reflector()));
@@ -176,13 +190,29 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
       data: { draft: { version: number } | null };
     };
     const initial = { contextKey: first, version: current.data.draft?.version ?? 0 };
-    await api.get(`${path}/rotulado`).query(initial).set('x-test-anonymous', '1').expect(401);
-    await api.get(`${path}/all`).query(initial).set('x-test-anonymous', '1').expect(401);
-    await api.get(`${path}/rotulado`).query(initial).set('x-test-no-permission', '1').expect(403);
-    await api.get(`${url}/4/documents/rotulado`).query(initial).expect(403);
+    for (const document of ['rotulado', 'carta', 'dsa', 'final', 'all']) {
+      await api.get(`${path}/${document}`).query(initial).set('x-test-anonymous', '1').expect(401);
+      await api
+        .get(`${path}/${document}`)
+        .query(initial)
+        .set('x-test-no-permission', '1')
+        .expect(403);
+      await api.get(`${url}/4/documents/${document}`).query(initial).expect(403);
+    }
     await api.get(`${url}/99/documents/rotulado`).query(initial).expect(404);
-    await api.get(`${url}/4/documents/all`).query(initial).expect(403);
     await api.get(`${url}/99/documents/all`).query(initial).expect(404);
+    const templateMissing = jest
+      .spyOn(fs, 'stat')
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Synthetic missing asset'), { code: 'ENOENT' }),
+      );
+    try {
+      const unavailable = await api.get(`${path}/rotulado`).query(initial).expect(503);
+      expect(unavailable.body).toMatchObject({ code: 'REPORT_TEMPLATE_UNAVAILABLE' });
+      expect(templateMissing).toHaveBeenCalledWith(expect.stringMatching(/rotulado\.docx$/));
+    } finally {
+      templateMissing.mockRestore();
+    }
     const incompleteDsa = await api.get(`${path}/dsa`).query(initial).expect(422);
     expect(incompleteDsa.body).toMatchObject({ code: 'REPORT_DOCUMENT_MISSING_FIELDS' });
     const absent = await api.get(`${path}/carta`).query(initial).expect(422);
@@ -192,6 +222,26 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
     expect((incompleteArchive.body as { message?: unknown }).message).toEqual(
       expect.stringContaining('carta de presentación'),
     );
+
+    const templates = app.get(DocumentTemplateService);
+    const invalidSize = new DocumentTemplateError([
+      { kind: 'INVALID_FORMAT', location: 'tamaño del contrato' },
+    ]);
+    const oversized = jest.spyOn(templates, 'generate').mockRejectedValueOnce(invalidSize);
+    try {
+      const invalid = await api.get(`${path}/rotulado`).query(initial).expect(422);
+      expect(invalid.body).toMatchObject({
+        code: 'REPORT_DOCUMENT_INVALID',
+        message: 'El volumen de datos del informe excede el límite de generación.',
+      });
+      oversized.mockRejectedValueOnce(invalidSize);
+      const archive = await api.get(`${path}/all`).query(initial).expect(422);
+      const archiveError = archive.body as { code?: string; message?: string };
+      expect(archiveError.code).toBe('REPORT_ARCHIVE_DOCUMENT_FAILED');
+      expect(archiveError.message).toEqual(expect.stringMatching(/rotulado.*volumen de datos/i));
+    } finally {
+      oversized.mockRestore();
+    }
 
     // Use a separate enrollment so the REPORT-1 lifecycle tests retain their initial draft state.
     const letterPath = `${url}/2/documents/carta`;
@@ -709,6 +759,30 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
         fields: { planningNotes: 'Grupo original' },
       })
       .expect(200);
+    const careers = app.get<CareersService>(CareersService);
+    const unmockedCareers = new CareersService(database.source.getRepository(Career));
+    let catalogWrite: string | undefined;
+    const pauseDuringSave = jest.spyOn(careers, 'getOneById').mockImplementationOnce(async (id) => {
+      try {
+        await database.source.transaction(async (manager) => {
+          await manager.query("SET LOCAL lock_timeout = '250ms'");
+          await manager.query('UPDATE courses SET "group"=4 WHERE id_course=2');
+        });
+        catalogWrite = 'committed';
+      } catch (error) {
+        catalogWrite = (error as { code?: string }).code;
+      }
+      return unmockedCareers.getOneById(id);
+    });
+    try {
+      await api
+        .patch(`${url}/3/draft`)
+        .send({ contextKey: previous, version: 1, fields: { careerId: 1 } })
+        .expect(200);
+      expect(catalogWrite).toBe('55P03');
+    } finally {
+      pauseDuringSave.mockRestore();
+    }
     await database.source.query('UPDATE courses SET "group"=4 WHERE id_course=2');
     expect((await api.get(`${url}/3`).expect(200)).body).toMatchObject({
       data: { draft: null, academic: { context: { contextKey: current } } },
@@ -719,7 +793,7 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
           .patch(`${url}/3/draft`)
           .send({
             contextKey: previous,
-            version: 1,
+            version: 2,
             fields: { planningNotes: 'Edición obsoleta' },
           })
           .expect(409)
@@ -882,6 +956,41 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
         },
       );
       expect(stdout).toContain('REPORT-ZIP browser: four DOCX plus ZIP downloaded');
+
+      const draft = await database.source
+        .getRepository(AcademicReportDraft)
+        .findOneByOrFail({ enrollmentId: 1 });
+      expect(draft.data.fields).toMatchObject({
+        teacherName: 'Docente Sintético actualizado',
+        plannedClasses: 16,
+        deliveryDate: '2026-11-27',
+        recipient: 'Dra. Ana Prueba',
+      });
+      const archive = await JSZip.loadAsync(
+        await readFile(resolve(browserOutput!, 'Informes_Auxiliatura_MAT_G1_I-2026.zip')),
+        { checkCRC32: true },
+      );
+      for (const [filename, entry] of [
+        ['Rotulado', '01_Rotulado'],
+        ['Carta_Presentacion', '02_Carta_Presentacion'],
+        ['Informe_DSA', '03_Informe_DSA'],
+        ['Informe_Final_Auxiliatura', '04_Informe_Final_Auxiliatura'],
+      ]) {
+        const individual = await JSZip.loadAsync(
+          await readFile(resolve(browserOutput!, `${filename}_MAT_G1_I-2026.docx`)),
+          { checkCRC32: true },
+        );
+        const archived = await JSZip.loadAsync(
+          await archive.file(`${entry}.docx`)!.async('nodebuffer'),
+          {
+            checkCRC32: true,
+          },
+        );
+        expect(individual.file('[Content_Types].xml')).toBeTruthy();
+        const xml = await individual.file('word/document.xml')!.async('string');
+        expect(parseXml(xml)).toBeTruthy();
+        expect(xml).toBe(await archived.file('word/document.xml')!.async('string'));
+      }
     },
     150000,
   );

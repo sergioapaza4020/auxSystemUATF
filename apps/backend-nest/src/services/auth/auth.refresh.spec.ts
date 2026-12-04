@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { INestApplication, UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -144,6 +145,7 @@ describe('Refresh authentication flow', () => {
       controllers: [AuthController, SessionsController],
       providers: [
         AuthService,
+        { provide: AuditService, useValue: { record: jest.fn() } },
         SessionsService,
         JwtStrategy,
         JwtAuthGuard,
@@ -664,7 +666,16 @@ describe('Refresh authentication flow', () => {
   it('keeps logout-all effective for every session of the current user', async () => {
     const b = Object.assign(new UserSession(), { ...session, idSession: 8 });
     otherSessions.push(b);
-    repository.find.mockResolvedValueOnce([session, b]);
+    repository.update.mockImplementationOnce((criteria, changes) => {
+      expect(criteria).toEqual({ user: { idUser: 1 }, isActive: true });
+      expect(changes).toMatchObject({
+        isActive: false,
+        revokedReason: SessionRevokeReasons.LOGOUT_ALL,
+      });
+      Object.assign(session, changes);
+      Object.assign(b, changes);
+      return Promise.resolve({ affected: 2 });
+    });
     const access = (idSession: number) =>
       jwt.sign(
         { idUser: 1, idSession, roles: ['SUPERADMIN'], permissions: [] },

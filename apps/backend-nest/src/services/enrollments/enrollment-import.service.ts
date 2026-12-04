@@ -1,3 +1,5 @@
+import { AuditService } from '../audit/audit.service';
+import { ImportAudit } from '../audit/import-audit';
 import * as bcrypt from 'bcrypt';
 import { isEmail } from 'class-validator';
 import { Role } from 'src/entities/roles/roles.entity';
@@ -50,6 +52,7 @@ export class EnrollmentImportService {
   constructor(
     @InjectRepository(Enrollment) private readonly repository: Repository<Enrollment>,
     private readonly bulk: BulkOperationsService,
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   async template(target: EnrollmentImportTargetDto, actor: JwtPayload): Promise<Buffer> {
@@ -205,7 +208,7 @@ export class EnrollmentImportService {
         BulkOperationType.ENROLLMENT_IMPORT,
         async (manager, persisted, rows) => {
           const target = this.target(persisted);
-          await this.validateTarget(manager, target, actor);
+          const course = await this.validateTarget(manager, target, actor);
           const inputs: EnrollmentImportInputRow[] = rows.map((row) => {
             const data = row.data.input;
             const fields = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
@@ -236,6 +239,18 @@ export class EnrollmentImportService {
             : null;
           if (preview.rows.some((row) => row.action === 'CREATE_ACCOUNT') && !role)
             throw new BadRequestException('El rol de estudiante no está disponible.');
+          const audit = new ImportAudit(
+            this.audit,
+            manager,
+            operationId,
+            actor.idUser,
+            BulkOperationType.ENROLLMENT_IMPORT,
+          );
+          const context = {
+            ...target,
+            ...(typeof course.group === 'number' ? { group: course.group } : {}),
+          };
+          const accountIds: number[] = [];
           let accountsCreated = 0,
             accountsReused = 0,
             skipped = 0;
@@ -266,6 +281,7 @@ export class EnrollmentImportService {
                 createdBy: actor.idUser,
               });
               idUser = (await repository.save(account)).idUser;
+              accountIds.push(idUser);
               accountsCreated++;
             } else accountsReused++;
             if (idUser === null)
@@ -278,10 +294,42 @@ export class EnrollmentImportService {
               createdBy: actor.idUser,
             });
           }
-          for (let offset = 0; offset < values.length; offset += BATCH_SIZE)
-            await manager
-              .getRepository(Enrollment)
-              .insert(values.slice(offset, offset + BATCH_SIZE));
+          for (let offset = 0; offset < accountIds.length; offset += BATCH_SIZE)
+            await audit.record(
+              accountIds.slice(offset, offset + BATCH_SIZE).map((idUser) => ({
+                entityType: 'USER',
+                entityId: idUser,
+                action: 'CREATE',
+                before: null,
+                after: { isActive: true, roleIds: [role!.idRole] },
+                context,
+              })),
+            );
+          for (let offset = 0; offset < values.length; offset += BATCH_SIZE) {
+            const chunk = values.slice(offset, offset + BATCH_SIZE);
+            const inserted = await manager.getRepository(Enrollment).insert(chunk);
+            if (inserted.identifiers.length !== chunk.length)
+              throw new Error('Incomplete enrollment insert result');
+            await audit.record(
+              chunk.map((item, index) => {
+                const id: unknown = inserted.identifiers[index].idEnrollment;
+                if (typeof id !== 'number') throw new Error('Invalid enrollment insert identity');
+                return {
+                  entityType: 'ENROLLMENT',
+                  entityId: id,
+                  action: 'CREATE',
+                  before: null,
+                  after: {
+                    userId: item.user.idUser,
+                    ...context,
+                    academicRole: CourseRelations.STUDENT,
+                    isActive: true,
+                  },
+                  context: { ...context, enrollmentId: id },
+                };
+              }),
+            );
+          }
           const result = {
             imported: values.length,
             total: preview.total,
@@ -295,6 +343,14 @@ export class EnrollmentImportService {
           persisted.metadata = { ...persisted.metadata, result };
           return result;
         },
+        (manager, operation) =>
+          new ImportAudit(
+            this.audit,
+            manager,
+            operationId,
+            actor.idUser,
+            BulkOperationType.ENROLLMENT_IMPORT,
+          ).finish(operation),
       );
     }, 'execute');
   }
@@ -303,7 +359,7 @@ export class EnrollmentImportService {
     manager: EntityManager,
     target: EnrollmentImportTargetDto,
     actor: JwtPayload,
-  ): Promise<void> {
+  ): Promise<Course> {
     const course = await manager.getRepository(Course).findOneBy({ idCourse: target.courseId });
     if (!course) throw new NotFoundException('Materia/grupo no encontrado');
     if (!course.isActive) throw new BadRequestException('La materia o el grupo está inactivo.');
@@ -330,6 +386,7 @@ export class EnrollmentImportService {
           'No tienes permisos para gestionar esta materia durante este semestre',
         );
     }
+    return course;
   }
 
   private async validateRows(

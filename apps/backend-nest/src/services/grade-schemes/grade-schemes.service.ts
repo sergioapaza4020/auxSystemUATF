@@ -14,7 +14,18 @@ import { Course } from 'src/entities/courses/courses.entity';
 import { Enrollment } from 'src/entities/enrollments/enrollments.entity';
 import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
 import { GradeScheme } from 'src/entities/grade-schemes/grade-schemes.entity';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, In } from 'typeorm';
+import { randomUUID } from 'node:crypto';
+import { AuditService } from '../audit/audit.service';
+import {
+  evaluationContext,
+  readScheme,
+  recordEvaluation,
+  schemeContext,
+  schemeState,
+} from './evaluation-audit';
+import { Activity } from 'src/entities/activities/activity.entity';
+import { Grade } from 'src/entities/grades/grades.entity';
 
 @Injectable()
 export class GradeSchemesService {
@@ -22,13 +33,8 @@ export class GradeSchemesService {
     @InjectRepository(GradeScheme)
     private readonly gradeSchemeRepository: Repository<GradeScheme>,
 
-    @InjectRepository(GradeSchemeDetail)
-    private readonly gradeSchemeDetailRepository: Repository<GradeSchemeDetail>,
-
-    @InjectRepository(Enrollment)
-    private readonly enrollmentRepository: Repository<Enrollment>,
-
     private readonly dataSource: DataSource,
+    private readonly audit: AuditService,
   ) {}
 
   async getAll(): Promise<GradeScheme[]> {
@@ -61,51 +67,62 @@ export class GradeSchemesService {
     return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
-  async create(gradeSchemeCreateDto: GradeSchemeCreateDto) {
-    const gradeScheme = await this.gradeSchemeRepository.findOne({
-      where: { name: gradeSchemeCreateDto.name },
+  async create(gradeSchemeCreateDto: GradeSchemeCreateDto, actorId: number) {
+    return this.dataSource.transaction(async (manager) => {
+      const schemes = manager.getRepository(GradeScheme);
+      const items = manager.getRepository(GradeSchemeDetail);
+      const gradeScheme = await schemes.findOne({
+        where: { name: gradeSchemeCreateDto.name },
+      });
+
+      if (gradeScheme)
+        throw new BadRequestException('Ya existe un esquema de calificaciones con estos datos.');
+
+      const newGradeScheme = schemes.create({
+        name: gradeSchemeCreateDto.name,
+        description: gradeSchemeCreateDto.description,
+      });
+
+      const totalPercentage = gradeSchemeCreateDto.details.reduce(
+        (sum, detail) => sum + detail.percentage,
+        0,
+      );
+
+      if (totalPercentage !== 100)
+        throw new BadRequestException('La ponderación del esquema debe sumar 100 %.');
+
+      newGradeScheme.name = gradeSchemeCreateDto.name ?? '';
+      newGradeScheme.description = gradeSchemeCreateDto.description ?? '';
+
+      await schemes.save(newGradeScheme);
+
+      const details = gradeSchemeCreateDto.details.map((detail, idx) =>
+        items.create({
+          gradeScheme: newGradeScheme,
+          gradeItem: {
+            idGradeItem: detail.gradeItem.idGradeItem,
+          },
+          percentage: detail.percentage,
+          permissionWeight: detail.permissionWeight ?? 1,
+          order: idx + 1,
+        }),
+      );
+
+      await items.save(details);
+
+      newGradeScheme.details = details;
+
+      await schemes.save(newGradeScheme);
+
+      const persisted = await readScheme(manager, newGradeScheme.idGradeScheme);
+      await recordEvaluation(this.audit, manager, actorId, {
+        entityType: 'GRADE_SCHEME',
+        entityId: newGradeScheme.idGradeScheme,
+        before: null,
+        after: schemeState(persisted),
+      });
+      return newGradeScheme;
     });
-
-    if (gradeScheme)
-      throw new BadRequestException('Ya existe un esquema de calificaciones con estos datos.');
-
-    const newGradeScheme = this.gradeSchemeRepository.create({
-      name: gradeSchemeCreateDto.name,
-      description: gradeSchemeCreateDto.description,
-    });
-
-    const totalPercentage = gradeSchemeCreateDto.details.reduce(
-      (sum, detail) => sum + detail.percentage,
-      0,
-    );
-
-    if (totalPercentage !== 100)
-      throw new BadRequestException('La ponderación del esquema debe sumar 100 %.');
-
-    newGradeScheme.name = gradeSchemeCreateDto.name ?? '';
-    newGradeScheme.description = gradeSchemeCreateDto.description ?? '';
-
-    await this.gradeSchemeRepository.save(newGradeScheme);
-
-    const details = gradeSchemeCreateDto.details.map((detail, idx) =>
-      this.gradeSchemeDetailRepository.create({
-        gradeScheme: newGradeScheme,
-        gradeItem: {
-          idGradeItem: detail.gradeItem.idGradeItem,
-        },
-        percentage: detail.percentage,
-        permissionWeight: detail.permissionWeight ?? 1,
-        order: idx + 1,
-      }),
-    );
-
-    await this.gradeSchemeDetailRepository.save(details);
-
-    newGradeScheme.details = details;
-
-    await this.gradeSchemeRepository.save(newGradeScheme);
-
-    return newGradeScheme;
   }
 
   async getOneById(idGradeScheme: number) {
@@ -131,44 +148,49 @@ export class GradeSchemesService {
   }
 
   async createForAssistant(idCourse: number, idUser: number, dto: GradeSchemeCreateDto) {
-    const enrollment = await this.enrollmentRepository.findOne({
-      where: {
-        user: {
-          idUser,
-        },
-        course: {
-          idCourse,
-        },
-        role: CourseRelations.ASSISTANT,
-        isActive: true,
-      },
-      relations: {
-        course: {
-          gradeScheme: true,
-        },
-      },
-    });
-
-    if (!enrollment) {
-      throw new ForbiddenException('No eres auxiliar de esta materia');
-    }
-
-    if (enrollment.course.gradeScheme) {
-      throw new ConflictException('Esta materia ya tiene un esquema de notas');
-    }
-
-    const totalPercentage = dto.details.reduce((sum, detail) => sum + detail.percentage, 0);
-
-    if (totalPercentage !== 100) {
-      throw new BadRequestException('La ponderación del esquema debe sumar 100 %.');
-    }
-
     return this.dataSource.transaction(async (manager) => {
+      const enrollment = await manager.getRepository(Enrollment).findOne({
+        where: {
+          user: {
+            idUser,
+          },
+          course: {
+            idCourse,
+          },
+          role: CourseRelations.ASSISTANT,
+          isActive: true,
+        },
+        relations: {
+          semester: true,
+          course: {
+            gradeScheme: true,
+          },
+        },
+      });
+
+      if (!enrollment) {
+        throw new ForbiddenException('No eres auxiliar de esta materia');
+      }
+
+      const courses = manager.getRepository(Course);
+      await courses.findOneOrFail({ where: { idCourse }, lock: { mode: 'pessimistic_write' } });
+      const course = await courses.findOneOrFail({
+        where: { idCourse },
+        relations: { gradeScheme: true },
+      });
+      if (course.gradeScheme) {
+        throw new ConflictException('Esta materia ya tiene un esquema de notas');
+      }
+
+      const totalPercentage = dto.details.reduce((sum, detail) => sum + detail.percentage, 0);
+
+      if (totalPercentage !== 100) {
+        throw new BadRequestException('La ponderación del esquema debe sumar 100 %.');
+      }
+
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
 
       const gradeSchemeDetailRepository = manager.getRepository(GradeSchemeDetail);
-
-      const courseRepository = manager.getRepository(Course);
 
       const gradeScheme = gradeSchemeRepository.create({
         name: dto.name,
@@ -191,9 +213,44 @@ export class GradeSchemesService {
 
       await gradeSchemeDetailRepository.save(details);
 
-      enrollment.course.gradeScheme = gradeScheme;
+      course.gradeScheme = gradeScheme;
 
-      await courseRepository.save(enrollment.course);
+      await courses.save(course);
+      const assigned = await courses.findOneOrFail({
+        where: { idCourse },
+        relations: { gradeScheme: true },
+      });
+      const persisted = await readScheme(manager, gradeScheme.idGradeScheme);
+      const correlationId = randomUUID();
+      const context = evaluationContext({ ...enrollment, course: assigned });
+      await recordEvaluation(
+        this.audit,
+        manager,
+        idUser,
+        {
+          entityType: 'GRADE_SCHEME',
+          entityId: gradeScheme.idGradeScheme,
+          context,
+          before: null,
+          after: schemeState(persisted),
+        },
+        undefined,
+        correlationId,
+      );
+      await recordEvaluation(
+        this.audit,
+        manager,
+        idUser,
+        {
+          entityType: 'COURSE_GRADE_SCHEME',
+          entityId: idCourse,
+          context,
+          before: { gradeSchemeId: null },
+          after: { gradeSchemeId: assigned.gradeScheme.idGradeScheme },
+        },
+        undefined,
+        correlationId,
+      );
 
       return gradeSchemeRepository.findOne({
         where: {
@@ -211,11 +268,17 @@ export class GradeSchemesService {
   async update(
     idGradeScheme: number,
     gradeSchemeUpdateDto: GradeSchemeUpdateDto,
+    actorId: number,
   ): Promise<GradeScheme | null> {
     return await this.dataSource.transaction(async (manager) => {
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
       const gradeSchemeDetailRepository = manager.getRepository(GradeSchemeDetail);
 
+      const root = await gradeSchemeRepository.findOne({
+        where: { idGradeScheme, isActive: true },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!root) throw new BadRequestException('No encontramos el esquema de calificaciones.');
       const gradeScheme = await gradeSchemeRepository.findOne({
         where: { idGradeScheme, isActive: true },
         relations: { assistantEnrollment: true },
@@ -242,29 +305,60 @@ export class GradeSchemesService {
       if (totalPercentage !== 100)
         throw new BadRequestException('La ponderación del esquema debe sumar 100 %.');
 
+      const existing = await gradeSchemeDetailRepository
+        .createQueryBuilder('detail')
+        .leftJoinAndSelect('detail.gradeItem', 'item')
+        .where('detail.id_grade_scheme = :id', { id: idGradeScheme })
+        .orderBy('detail.idGradeSchemeDetail', 'ASC')
+        .setLock('pessimistic_write', undefined, ['detail'])
+        .getMany();
+      const before = schemeState(await readScheme(manager, idGradeScheme));
+      const remaining = [...existing];
+      const details = gradeSchemeUpdateDto.details.map((input, index) => {
+        const previous = remaining.findIndex(
+          (detail) => detail.gradeItem.idGradeItem === input.gradeItem.idGradeItem,
+        );
+        const detail =
+          previous === -1
+            ? gradeSchemeDetailRepository.create({
+                gradeScheme,
+                gradeItem: { idGradeItem: input.gradeItem.idGradeItem },
+              })
+            : remaining.splice(previous, 1)[0];
+        detail.percentage = input.percentage;
+        detail.permissionWeight = input.permissionWeight ?? 1;
+        detail.order = index + 1;
+        return detail;
+      });
+      if (remaining.length) {
+        const where = {
+          gradeSchemeDetail: {
+            idGradeSchemeDetail: In(remaining.map((detail) => detail.idGradeSchemeDetail)),
+          },
+        };
+        if (
+          (await manager.getRepository(Grade).existsBy(where)) ||
+          (await manager.getRepository(Activity).exists({ where, withDeleted: true }))
+        )
+          throw new ConflictException(
+            'No puedes retirar criterios que tienen notas o actividades registradas.',
+          );
+        await gradeSchemeDetailRepository.delete(
+          remaining.map((detail) => detail.idGradeSchemeDetail),
+        );
+      }
       gradeScheme.name = gradeSchemeUpdateDto.name ?? '';
       gradeScheme.description = gradeSchemeUpdateDto.description ?? '';
-
       await gradeSchemeRepository.save(gradeScheme);
-
-      await gradeSchemeDetailRepository.delete({
-        gradeScheme: { idGradeScheme },
-      });
-
-      const details = gradeSchemeUpdateDto.details.map((detail, idx) =>
-        gradeSchemeDetailRepository.create({
-          gradeScheme,
-          gradeItem: {
-            idGradeItem: detail.gradeItem.idGradeItem,
-          },
-          percentage: detail.percentage,
-          permissionWeight: detail.permissionWeight ?? 1,
-          order: idx + 1,
-        }),
-      );
-
       await gradeSchemeDetailRepository.save(details);
-
+      const persisted = await readScheme(manager, idGradeScheme);
+      await recordEvaluation(this.audit, manager, actorId, {
+        entityType: 'GRADE_SCHEME',
+        entityId: persisted.idGradeScheme,
+        context: schemeContext(persisted),
+        before,
+        after: schemeState(persisted),
+      });
       return await gradeSchemeRepository.findOne({
         where: { idGradeScheme },
         relations: {
@@ -274,23 +368,35 @@ export class GradeSchemesService {
     });
   }
 
-  async delete(idGradeScheme: number) {
-    const gradeScheme = await this.gradeSchemeRepository.findOne({
-      where: { idGradeScheme, isActive: true },
-    });
-
-    if (!gradeScheme) throw new BadRequestException('No encontramos el esquema de calificaciones.');
-    gradeScheme.isActive = false;
-    return this.gradeSchemeRepository.save(gradeScheme);
+  delete(idGradeScheme: number, actorId: number) {
+    return this.setActive(idGradeScheme, actorId, false);
   }
 
-  async reactivate(idGradeScheme: number) {
-    const gradeScheme = await this.gradeSchemeRepository.findOne({
-      where: { idGradeScheme, isActive: false },
-    });
+  reactivate(idGradeScheme: number, actorId: number) {
+    return this.setActive(idGradeScheme, actorId, true);
+  }
 
-    if (!gradeScheme) throw new BadRequestException('No encontramos el esquema de calificaciones.');
-    gradeScheme.isActive = true;
-    return this.gradeSchemeRepository.save(gradeScheme);
+  private async setActive(idGradeScheme: number, actorId: number, isActive: boolean) {
+    return this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(GradeScheme);
+      const scheme = await repository.findOne({
+        where: { idGradeScheme },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!scheme || scheme.isActive === isActive)
+        throw new BadRequestException('No encontramos el esquema de calificaciones.');
+      const before = schemeState(await readScheme(manager, idGradeScheme));
+      scheme.isActive = isActive;
+      const saved = await repository.save(scheme);
+      const persisted = await readScheme(manager, idGradeScheme);
+      await recordEvaluation(this.audit, manager, actorId, {
+        entityType: 'GRADE_SCHEME',
+        entityId: persisted.idGradeScheme,
+        context: schemeContext(persisted),
+        before,
+        after: schemeState(persisted),
+      });
+      return saved;
+    });
   }
 }

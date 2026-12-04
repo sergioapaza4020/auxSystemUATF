@@ -204,7 +204,7 @@ export function EnrollmentStudentsCard({
         </Stack>
 
         {!showGrades && summaryError && (
-          <Alert severity='error' sx={{ mx: 3, mb: 2 }}>
+          <Alert severity='error' action={<Button onClick={onRetrySummary}>Reintentar</Button>} sx={{ mx: 3, mb: 2 }}>
             {summaryError}
           </Alert>
         )}
@@ -250,6 +250,8 @@ export function EnrollmentStudentsCard({
 
         {loading ? (
           <Stack
+            role='status'
+            aria-label='Cargando estudiantes'
             spacing={1}
             sx={{
               px: 3,
@@ -259,10 +261,10 @@ export function EnrollmentStudentsCard({
             {Array.from({
               length: 6,
             }).map((_, index) => (
-              <Skeleton key={index} variant='rounded' height={48} />
+              <Skeleton key={index} variant='rounded' height={48} aria-hidden />
             ))}
           </Stack>
-        ) : filteredStudents.length === 0 ? (
+        ) : summaryError && filteredStudents.length === 0 ? null : filteredStudents.length === 0 ? (
           <Box
             sx={{
               py: 7,

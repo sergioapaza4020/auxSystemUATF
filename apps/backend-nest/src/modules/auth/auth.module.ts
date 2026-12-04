@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { Module } from '@nestjs/common';
 import { AuthController } from 'src/controllers/auth/auth.controller';
 import { AuthService } from 'src/services/auth/auth.service';
@@ -17,6 +18,7 @@ import { PasswordRecoveryRequest } from 'src/entities/password-recovery-requests
 
 @Module({
   imports: [
+    AuditModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

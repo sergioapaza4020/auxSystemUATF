@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
-const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { basename, dirname, join, resolve, sep } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -27,8 +27,11 @@ async function main() {
   let server, edge, ws, session;
   let sequence = 0;
   const requests = new Map();
+  const responses = [];
+  const sentPatches = [];
   try {
     execFileSync(process.execPath, [cli, 'build', '--config', config, '--outDir', bundled], {
+      cwd: app,
       windowsHide: true,
       timeout: 60000,
     });
@@ -47,7 +50,7 @@ async function main() {
         '--outDir',
         bundled,
       ],
-      { windowsHide: true, stdio: 'ignore' },
+      { cwd: app, windowsHide: true, stdio: 'ignore' },
     );
     for (let tries = 0; tries < 60; tries++) {
       try {
@@ -78,6 +81,28 @@ async function main() {
     });
     ws.onmessage = ({ data }) => {
       const reply = JSON.parse(String(data));
+      if (reply.method === 'Network.requestWillBeSent') {
+        const { url, method, postData } = reply.params.request;
+        if (method === 'PATCH' && url === api + '/api/reports/contexts/1/draft' && postData) {
+          const { contextKey, version } = JSON.parse(postData);
+          sentPatches.push({ contextKey, version });
+        }
+      }
+      if (reply.method === 'Network.responseReceived' && reply.params.response.url.startsWith(api + '/api/reports/')) {
+        const { url, status, mimeType, headers } = reply.params.response;
+        const { pathname, searchParams } = new URL(url);
+        const contentType = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
+        const disposition = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-disposition')?.[1];
+        responses.push({
+          route: pathname,
+          status,
+          mimeType,
+          contentType,
+          filename: disposition?.match(/filename="([^"]+)"/)?.[1],
+          contextKey: searchParams.get('contextKey'),
+          version: searchParams.get('version'),
+        });
+      }
       const request = requests.get(reply.id);
       if (!request) return;
       requests.delete(reply.id);
@@ -96,6 +121,7 @@ async function main() {
     const target = (await send('Target.getTargets')).targetInfos.find(({ type }) => type === 'page');
     session = (await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId;
     await send('Page.enable');
+    await send('Network.enable');
     await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: output }, null);
     const url = (params = {}) => origin + '/?' + new URLSearchParams({ api, token, ...params });
     const evalPage = async (expression) => {
@@ -112,6 +138,27 @@ async function main() {
     };
     const button = (caption) =>
       `[...document.querySelectorAll("button")].find(b => b.textContent.includes(${JSON.stringify(caption)}))`;
+    const nav = 'document.querySelector(\'nav[aria-label="Secciones del informe"]\')';
+    const sectionTitle = `${nav}?.querySelector('[data-report-section-title]')`;
+    const compact = `${nav}?.querySelector('button[aria-haspopup="menu"]')`;
+    const save = `${nav}?.querySelector('button.MuiButton-containedPrimary')`;
+    const selectSection = async (id, label) => {
+      if (await evalPage(`!!${compact}`)) {
+        await evalPage(`${compact}.click()`);
+        const item = `document.querySelector('[role="menuitemradio"][aria-controls="${id}"]')`;
+
+        await wait(`!!${item}`);
+        await evalPage(`${item}.click()`);
+      } else {
+        await evalPage(`${nav}.querySelector('a[href="#${id}"]').click()`);
+      }
+      await wait(
+        `${sectionTitle}.textContent === ${JSON.stringify(label)} && document.activeElement.id === ${JSON.stringify(id)}`,
+      );
+      await wait(
+        `document.getElementById(${JSON.stringify(id)}).getBoundingClientRect().top >= ${nav}.getBoundingClientRect().bottom - 2`,
+      );
+    };
     const select = (label) =>
       `[...document.querySelectorAll('[role="combobox"]')].find(e =>
         e.getAttribute('aria-labelledby')?.split(' ').some(id =>
@@ -140,11 +187,10 @@ async function main() {
       assert.equal(readFileSync(path).subarray(0, 4).toString('hex'), '504b0304');
     }
 
-    for (const [width, dark] of [
-      [1366, false],
-      [768, true],
-      [375, true],
-    ]) {
+    for (const [width, dark] of [1366, 768, 375].flatMap((width) => [
+      [width, false],
+      [width, true],
+    ])) {
       await send('Emulation.setDeviceMetricsOverride', {
         width,
         height: 900,
@@ -172,9 +218,33 @@ async function main() {
       );
       assert.equal(await evalPage('!!document.querySelector("input[type=checkbox]")'), true);
       assert.equal(
-        await evalPage('getComputedStyle(document.body).backgroundColor'),
-        dark ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)',
+        await evalPage(`getComputedStyle(${nav}).backgroundColor`),
+        dark ? 'rgb(17, 26, 39)' : 'rgb(255, 255, 255)',
       );
+      assert.equal(await evalPage(`getComputedStyle(${nav}).backgroundImage`), 'none');
+      assert.equal(await evalPage(`getComputedStyle(${nav}).position`), 'sticky');
+      assert.equal(await evalPage(`${sectionTitle}.textContent`), 'Datos generales');
+      assert.ok(
+        await evalPage(`${save}.getBoundingClientRect().right <= ${sectionTitle}.getBoundingClientRect().left`),
+      );
+
+      for (const [id, title] of [
+        ['planning', 'Horarios'],
+        ['sessions', 'Sesiones registradas'],
+        ['complement', 'Información complementaria'],
+        ['academic', 'Calificaciones y asistencias'],
+        ['review', 'Revisión y documentos'],
+      ]) {
+        await selectSection(id, title);
+      }
+      assert.ok(await evalPage(`Math.abs(${nav}.getBoundingClientRect().top) < 2`));
+      assert.equal(await evalPage(`${nav}.querySelectorAll('button.MuiButton-containedPrimary').length`), 1);
+      if ((width === 1366 && !dark) || (width === 375 && dark)) {
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+
+        writeFileSync(join(output, `informe-${width}-${dark ? 'oscuro' : 'claro'}.png`), Buffer.from(data, 'base64'));
+      }
+      await selectSection('general', 'Datos generales');
     }
     await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
     await send('Page.navigate', { url: url() });
@@ -193,6 +263,37 @@ async function main() {
       evalPage(`[...document.querySelectorAll('[role="option"][data-value]:not([data-value=""])')]
         .map(e => [e.getAttribute('data-value'), e.textContent])`);
     const options = { headers: { Authorization: 'Bearer ' + token } };
+    const updates = () =>
+      responses.filter(
+        ({ route, status }) => status !== 204 && route.endsWith('/draft') && route.includes('/contexts/1/'),
+      );
+    const previousUpdateCount = updates().length;
+    const opened = (await (await fetch(api + '/api/reports/contexts/1', options)).json()).data;
+    await type('Nombre del docente', '   Docente Sintético actualizado   ');
+    await evalPage(`${save}.click(); ${save}.click()`);
+    await wait(`${nav}.innerText.includes("Todos los cambios están guardados.")`);
+    const teacherValue =
+      '[...document.querySelectorAll("label")].find(x => x.textContent === "Nombre del docente").control.value';
+    assert.equal(await evalPage(teacherValue), 'Docente Sintético actualizado');
+    assert.equal(updates().length, previousUpdateCount + 1);
+    assert.equal(updates().at(-1).status, 200);
+    await selectSection('planning', 'Horarios');
+    await type('Observaciones sobre el cumplimiento de la planificación', 'Nota guardada desde Horarios');
+    await evalPage(`${save}.click()`);
+    await wait(`${nav}.innerText.includes("Todos los cambios están guardados.")`);
+    await send('Page.reload');
+    await wait(`${sectionTitle}?.textContent === 'Datos generales'`);
+    assert.equal(await evalPage(teacherValue), 'Docente Sintético actualizado');
+    const confirmed = await (await fetch(api + '/api/reports/contexts/1', options)).json();
+    assert.equal(confirmed.data.draft.data.fields.planningNotes, 'Nota guardada desde Horarios');
+    assert.equal(confirmed.data.draft.data.fields.plannedClasses, 16);
+    const sequentialPatches = sentPatches.slice(0, 2);
+    const contextKey = opened.academic.context.contextKey;
+    assert.deepEqual(sequentialPatches, [
+      { contextKey, version: opened.draft.version },
+      { contextKey, version: opened.draft.version + 1 },
+    ]);
+    assert.equal(confirmed.data.draft.version, opened.draft.version + 2);
     await openSelect('Día de la semana del horario 1');
     assert.deepEqual(
       (await available()).map(([, label]) => label),
@@ -228,15 +329,15 @@ async function main() {
     await wait(`${select('Franja horaria del horario 2')}?.textContent === '10:00 - 12:15'`);
     assert.equal(await evalPage(`${select('Franja horaria del horario 1')}.textContent`), '07:45 - 10:00');
 
+    await type('Fecha de presentación', '27/11/2026');
+    await type('Destinatario institucional', 'Dra. Ana Prueba');
+    await type('Cargo y unidad', 'Dirección sintética');
+    await wait(`${button('Descargar carta')} && !${button('Descargar carta')}.disabled`);
     await evalPage(`${button('Descargar rotulado')}.focus()`);
     await wait('document.activeElement?.textContent.includes("Descargar rotulado")');
     await evalPage(`${button('Descargar rotulado')}.click()`);
     await wait('document.body.innerText.includes("Descarga iniciada")');
     await waitFile('Rotulado_MAT_G1_I-2026.docx');
-    await type('Fecha de presentación', '27/11/2026');
-    await type('Destinatario institucional', 'Dra. Ana Prueba');
-    await type('Cargo y unidad', 'Dirección sintética');
-    await wait(`${button('Descargar carta')} && !${button('Descargar carta')}.disabled`);
     await evalPage(`${button('Descargar carta')}.click()`);
     await waitFile('Carta_Presentacion_MAT_G1_I-2026.docx');
 
@@ -252,15 +353,43 @@ async function main() {
     await wait(`${button('Descargar todos los informes')} && !${button('Descargar todos los informes')}.disabled`);
     await evalPage(`${button('Descargar todos los informes')}.click()`);
     await waitFile('Informes_Auxiliatura_MAT_G1_I-2026.zip');
+    const downloads = [];
+    for (const [type, filename] of [
+      ['rotulado', 'Rotulado_MAT_G1_I-2026.docx'],
+      ['carta', 'Carta_Presentacion_MAT_G1_I-2026.docx'],
+      ['dsa', 'Informe_DSA_MAT_G1_I-2026.docx'],
+      ['final', 'Informe_Final_Auxiliatura_MAT_G1_I-2026.docx'],
+      ['all', 'Informes_Auxiliatura_MAT_G1_I-2026.zip'],
+    ]) {
+      const media =
+        type === 'all' ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+      const download = responses.find(
+        ({ route, status, mimeType, contentType }) =>
+          route.endsWith('/documents/' + type) &&
+          status === 200 &&
+          mimeType === media &&
+          (type === 'all' || contentType === media + '; charset=binary'),
+      );
+      assert.ok(download, type);
+      assert.equal(download.filename, filename);
+      assert.equal(download.contextKey, contextKey);
+      downloads.push(download);
+    }
 
     const saved = await (await fetch(api + '/api/reports/contexts/1', options)).json();
+    assert.ok(downloads.every(({ version }) => Number(version) === saved.data.draft.version));
     assert.equal(saved.data.draft.data.fields.deliveryDate, '2026-11-27');
     assert.equal(saved.data.draft.data.fields.recipient, 'Dra. Ana Prueba');
+    assert.equal(saved.data.draft.data.fields.teacherName, 'Docente Sintético actualizado');
     const old = new URLSearchParams({
       contextKey: saved.data.academic.context.contextKey,
       version: saved.data.draft.version - 1,
     });
-    assert.equal((await fetch(api + '/api/reports/contexts/1/documents/carta?' + old, options)).status, 409);
+    const stale = await fetch(api + '/api/reports/contexts/1/documents/carta?' + old, options);
+    const { code, message } = await stale.json();
+    assert.equal(stale.status, 409);
+    assert.equal(code, 'REPORT_DOCUMENT_STALE');
     const change = await fetch(api + '/api/reports/contexts/1/draft', {
       method: 'PATCH',
       headers: { ...options.headers, 'Content-Type': 'application/json' },
@@ -272,8 +401,29 @@ async function main() {
     });
     assert.equal(change.status, 200);
     assert.equal((await fetch(api + '/api/reports/contexts/4/documents/rotulado?' + old, options)).status, 403);
+    await evalPage(
+      `history.pushState({}, '', ${JSON.stringify(url({ enrollment: '2' }))}); dispatchEvent(new PopStateEvent('popstate'))`,
+    );
+    await wait('document.body.innerText.includes("II/2026")');
+    await evalPage(`history.pushState({}, '', ${JSON.stringify(url())}); dispatchEvent(new PopStateEvent('popstate'))`);
+    await wait(
+      `document.body.innerText.includes(" · I/2026") && (${teacherValue}) === "Docente Sintético actualizado"`,
+    );
     await send('Page.navigate', { url: url({ enrollment: '4' }) });
     await wait('document.body.innerText.includes("No se pudo abrir el informe")');
+    writeFileSync(
+      join(output, 'report-http-evidence.json'),
+      JSON.stringify(
+        {
+          sequentialPatches,
+          confirmedVersion: confirmed.data.draft.version,
+          downloads,
+          staleDownload: { version: old.get('version'), status: stale.status, code, message },
+        },
+        null,
+        2,
+      ),
+    );
     console.log('REPORT-ZIP browser: four DOCX plus ZIP downloaded, persisted draft and denied access');
   } finally {
     ws?.close();

@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -33,6 +34,7 @@ describe('Session IP boundaries', () => {
     const module = await Test.createTestingModule({
       providers: [
         AuthService,
+        AuditService,
         SessionsService,
         { provide: UsersService, useValue: {} },
         { provide: JwtService, useValue: { sign: () => 'test-token' } },

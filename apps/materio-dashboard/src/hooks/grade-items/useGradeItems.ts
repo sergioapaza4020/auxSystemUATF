@@ -6,34 +6,41 @@ import type { IGradeItem } from '@/interfaces/grade-items/grade-item.interface';
 import { useSnackbar } from '../useSnackbar';
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
 
-export function useGradeItems() {
+export function useGradeItems(enabled = true) {
   const [gradeItems, setGradeItems] = useState<IGradeItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [requested, setRequested] = useState(false);
+  const [error, setError] = useState<string>();
 
-  const snackbar = useSnackbar();
+  const { error: showError } = useSnackbar();
 
   const load = useCallback(async () => {
+    setRequested(true);
     setLoading(true);
+    setError(undefined);
 
     try {
       const data = await getGradeItems();
 
       setGradeItems(data);
-    } catch (error) {
-      snackbar.error(getApiErrorMessage(error));
+    } catch (cause) {
+      const message = getApiErrorMessage(cause);
+
+      setError(message);
+      showError(message);
     } finally {
       setLoading(false);
     }
-  }, [snackbar]);
+  }, [showError]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (enabled && !requested) void load();
+  }, [enabled, load, requested]);
 
   return {
     gradeItems,
     loading,
-
+    error,
     load,
   };
 }

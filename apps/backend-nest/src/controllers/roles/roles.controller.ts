@@ -1,3 +1,5 @@
+import type { JwtPayload } from '@common/types/jwt-payload.type';
+import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
 import { Permissions } from '@core/decorators/permissions/permissions.decorator';
 import {
   Body,
@@ -30,8 +32,8 @@ export class RolesController {
 
   @Permissions('role.create')
   @Post()
-  async create(@Body() roleCreateDto: RoleCreateDto) {
-    return this.rolesService.create(roleCreateDto);
+  async create(@Body() roleCreateDto: RoleCreateDto, @CurrentUser() actor: JwtPayload) {
+    return this.rolesService.create(roleCreateDto, actor.idUser);
   }
 
   @Permissions('role.get-one-by-name')
@@ -51,8 +53,13 @@ export class RolesController {
   async assignPermissions(
     @Param('idRole', ParseIntPipe) idRole: number,
     @Body() roleAssignPermissionDto: RolesAssignPermissionsDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.rolesService.assignPermissions(idRole, roleAssignPermissionDto.permissionNames);
+    return this.rolesService.assignPermissions(
+      idRole,
+      roleAssignPermissionDto.permissionNames,
+      actor.idUser,
+    );
   }
 
   @Permissions('role.update')
@@ -60,19 +67,20 @@ export class RolesController {
   async update(
     @Param('idRole', ParseIntPipe) idRole: number,
     @Body() roleUpdateDto: RoleUpdateDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.rolesService.update(idRole, roleUpdateDto);
+    return this.rolesService.update(idRole, roleUpdateDto, actor.idUser);
   }
 
   @Permissions('role.delete')
   @Delete(':idRole')
-  async delete(@Param('idRole') idRole: number) {
-    return this.rolesService.delete(idRole);
+  async delete(@Param('idRole') idRole: number, @CurrentUser() actor: JwtPayload) {
+    return this.rolesService.delete(idRole, actor.idUser);
   }
 
   @Permissions('role.reactivate')
   @Patch('reactivate/:idRole')
-  async reactivate(@Param('idRole') idRole: number) {
-    return this.rolesService.reactivate(idRole);
+  async reactivate(@Param('idRole') idRole: number, @CurrentUser() actor: JwtPayload) {
+    return this.rolesService.reactivate(idRole, actor.idUser);
   }
 }
