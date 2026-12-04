@@ -1,42 +1,16 @@
-FROM node:24-alpine
-
-<<<<<<< HEAD
-<<<<<<< HEAD
+FROM node:24-alpine AS base
 WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
 
-RUN corepack enable && \
-    corepack prepare pnpm@10.33.0 --activate
-
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-
-COPY apps ./apps
-COPY packages ./packages
-=======
-COPY ../../package.json ../../pnpm-lock.yaml ../../pnpm-workspace.yaml ./
-COPY ../../apps ./apps
-COPY ../../packages ./packages
->>>>>>> test
-=======
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps ./apps
 COPY packages ./packages
->>>>>>> dev
 
 RUN pnpm install --frozen-lockfile
 
-RUN pnpm --filter aux-system-uatf-backend build
-
-RUN pnpm --filter aux-system-uatf-backend worker:build
-
 WORKDIR /app/apps/backend-nest
-<<<<<<< HEAD
-
-ENV NODE_ENV=production
-=======
 RUN pnpm build && pnpm reports:check-assets
 RUN pnpm worker:build
->>>>>>> dev
 
 EXPOSE 3001
-
-CMD ["node", "dist/main.js"]
+CMD ["node","dist/main"]
