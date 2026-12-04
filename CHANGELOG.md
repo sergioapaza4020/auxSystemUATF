@@ -1,3 +1,14 @@
+## [1.7.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.6.0...v1.7.0) (2026-12-04)
+
+### Features
+
+* **tour:** add unverified main page tour ([d7d2c3d](https://github.com/sergioapaza4020/auxSystemUATF/commit/d7d2c3d68ed9b23b1109666ca2be91a39e83ec45))
+
+### Bug Fixes
+
+* dockerfile backend ([0647a96](https://github.com/sergioapaza4020/auxSystemUATF/commit/0647a9666200aa522311017702aaf1419d15f498))
+* reports flux and mejora the experience ([74c352a](https://github.com/sergioapaza4020/auxSystemUATF/commit/74c352acd9373c5263d15bf7ca4946c80bf47d82))
+
 ## [1.6.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.5.0...v1.6.0) (2026-11-30)
 
 ### Features
