@@ -70,7 +70,7 @@ const Navigation = () => {
   };
 
   return (
-    <VerticalNav customStyles={navigationCustomStyles(theme)}>
+    <VerticalNav data-tour='home-sidebar' customStyles={navigationCustomStyles(theme)}>
       <NavHeader>
         <Link
           href='/dashboard'

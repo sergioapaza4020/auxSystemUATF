@@ -44,10 +44,12 @@ export default function SectionNavigation({
   items,
   responsive = false,
   heading,
+  tourTarget,
 }: {
   label: string;
   items: readonly NavigationItem[];
   responsive?: boolean;
+  tourTarget?: string;
   heading?: (item: NavigationItem | undefined) => ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -222,6 +224,7 @@ export default function SectionNavigation({
   return (
     <Box
       component='nav'
+      data-tour={tourTarget}
       aria-label={label}
       ref={nav}
       sx={{

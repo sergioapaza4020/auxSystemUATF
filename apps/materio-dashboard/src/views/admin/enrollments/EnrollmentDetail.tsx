@@ -53,6 +53,7 @@ interface EnrollmentDetailProps {
   loadingGrades: boolean;
   loadingStudents: boolean;
   gradesFeedback?: ReactNode;
+  tourBlocked?: boolean;
 
   assistantGradeScheme: IAssistantGradeScheme | null;
   loadingAssistantGradeScheme: boolean;
@@ -76,6 +77,7 @@ export function EnrollmentDetail(props: EnrollmentDetailProps) {
         grades={props.grades}
         loading={props.loadingGrades}
         gradesFeedback={props.gradesFeedback}
+        tourBlocked={props.tourBlocked}
       />
     );
   }

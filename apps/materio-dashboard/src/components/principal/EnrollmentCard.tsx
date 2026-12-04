@@ -20,13 +20,15 @@ import { UserRole } from '@/enums/userRole';
 
 interface EnrollmentCardProps {
   enrollment: IMyEnrollment;
+  tourTarget?: string;
 }
 
-export function EnrollmentCard({ enrollment }: EnrollmentCardProps) {
+export function EnrollmentCard({ enrollment, tourTarget }: EnrollmentCardProps) {
   const isAssistant = enrollment.role === UserRole.ASSISTANT;
 
   return (
     <Card
+      data-tour={tourTarget}
       variant='outlined'
       sx={{
         height: '100%',

@@ -96,6 +96,7 @@ function EnrollmentContent({ idEnrollment, canReadGrades }: { idEnrollment: numb
       students={[]}
       loadingGrades={loadingGrades}
       gradesFeedback={gradesFeedback}
+      tourBlocked={Boolean(gradesError)}
       loadingStudents={false}
       assistantGradeScheme={assistantGradeScheme}
       loadingAssistantGradeScheme={loadingAssistantGradeScheme}

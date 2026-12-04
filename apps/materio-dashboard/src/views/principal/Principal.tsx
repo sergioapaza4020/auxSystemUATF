@@ -15,6 +15,7 @@ import { useMyEnrollments } from '@/hooks/enrollments/useMyEnrollments';
 import { UserRole } from '@/enums/userRole';
 
 // Component Imports
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { EnrollmentCard } from '@/components/principal/EnrollmentCard';
 
 export function Principal() {
@@ -25,6 +26,7 @@ export function Principal() {
 
   return (
     <Stack spacing={{ xs: 4, md: 5 }}>
+      {!isLoading && !error && canLoad && user && <TourLauncher id='home' user={user} />}
       {/* Banner de bienvenida */}
       <Box
         sx={{
@@ -115,6 +117,7 @@ export function Principal() {
           <Box sx={{ maxWidth: 620 }}>
             <Typography
               component='h1'
+              data-tour='home-heading'
               sx={{
                 fontSize: {
                   xs: '1.65rem',
@@ -181,6 +184,7 @@ export function Principal() {
           <Box>
             <Typography
               variant='h5'
+              data-tour='home-my-subjects'
               color='text.primary'
               sx={{
                 fontWeight: 700,
@@ -243,9 +247,9 @@ export function Principal() {
           </Alert>
         ) : (
           <Grid container spacing={3}>
-            {enrollments.map((enrollment) => (
+            {enrollments.map((enrollment, index) => (
               <Grid item xs={12} sm={6} lg={4} key={enrollment.idEnrollment}>
-                <EnrollmentCard enrollment={enrollment} />
+                <EnrollmentCard enrollment={enrollment} tourTarget={index === 0 ? 'home-subject-card' : undefined} />
               </Grid>
             ))}
           </Grid>
