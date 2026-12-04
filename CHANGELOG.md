@@ -1,3 +1,10 @@
+## [1.6.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.5.0...v1.6.0) (2026-11-30)
+
+### Features
+
+* add changes ([a4ec215](https://github.com/sergioapaza4020/auxSystemUATF/commit/a4ec21529ff10c00cd7e68c4dff06e8764744d0f))
+* **report:** add report flux ([5bf8eaa](https://github.com/sergioapaza4020/auxSystemUATF/commit/5bf8eaa940ac1925abf9f1aae662af6f637a02ef))
+
 ## [1.5.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.4.0...v1.5.0) (2026-11-27)
 
 ### Features
