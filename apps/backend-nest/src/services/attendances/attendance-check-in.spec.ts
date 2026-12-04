@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { EntityManager, Repository, QueryFailedError } from 'typeorm';
 import type { DeepPartial } from 'typeorm';
 import { AttendanceSession } from 'src/entities/attendance/attendance-session.entity';
@@ -60,6 +61,8 @@ function fixture() {
     sessions as unknown as Repository<AttendanceSession>,
     records as unknown as Repository<Attendance>,
     enrollments as unknown as Repository<Enrollment>,
+    undefined,
+    Object.assign(new AuditService(), { record: jest.fn(), recordMany: jest.fn() }),
   );
   return { service, session, sessions, records, enrollments };
 }

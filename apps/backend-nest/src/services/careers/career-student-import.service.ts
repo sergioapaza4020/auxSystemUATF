@@ -1,3 +1,5 @@
+import { AuditService } from '../audit/audit.service';
+import { ImportAudit } from '../audit/import-audit';
 import { BulkOperationsService } from '../bulk-operations/bulk-operations.service';
 import { BulkOperationStatus, BulkOperationType } from '@common/enums/bulk-operation';
 import { ImportPreviewQueryDto } from 'src/dtos/bulk-operations/import-preview.dto';
@@ -37,6 +39,7 @@ export class CareerStudentImportService {
   constructor(
     @InjectRepository(Career) private readonly repository: Repository<Career>,
     private readonly bulk: BulkOperationsService,
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   async template(careerId: number): Promise<Buffer> {
@@ -210,6 +213,13 @@ export class CareerStudentImportService {
             throw new BadRequestException(
               `El archivo contiene ${preview.invalid || 1} filas inválidas. No se realizó ninguna asignación. Vuelve a revisar el archivo.`,
             );
+          const audit = new ImportAudit(
+            this.audit,
+            manager,
+            operationId,
+            authorId,
+            BulkOperationType.CAREER_STUDENT_IMPORT,
+          );
           // The conditional update is a second line of protection against concurrent reassignment.
           for (let offset = 0; offset < preview.rows.length; offset += BATCH_SIZE) {
             const ids = preview.rows.slice(offset, offset + BATCH_SIZE).map((row) => {
@@ -231,9 +241,27 @@ export class CareerStudentImportService {
               throw new ConflictException(
                 'Los estudiantes cambiaron durante la importación. No se realizó ninguna asignación; vuelve a revisar el archivo.',
               );
+            await audit.record(
+              ids.map((idUser) => ({
+                entityType: 'USER',
+                entityId: idUser,
+                action: 'UPDATE',
+                before: { careerId: null },
+                after: { careerId },
+                context: { careerId },
+              })),
+            );
           }
           return { imported: preview.total, total: preview.total, careerId };
         },
+        (manager, operation) =>
+          new ImportAudit(
+            this.audit,
+            manager,
+            operationId,
+            authorId,
+            BulkOperationType.CAREER_STUDENT_IMPORT,
+          ).finish(operation),
       );
     });
   }

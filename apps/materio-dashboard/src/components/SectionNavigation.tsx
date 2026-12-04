@@ -6,7 +6,8 @@ import type { MouseEvent, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
 
-type SectionItem = { id: string; label: string; icon?: ReactNode };
+import ResponsiveNavigation from './ResponsiveNavigation';
+import type { NavigationItem } from './ResponsiveNavigation';
 
 function getScrollRoot(element: HTMLElement) {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
@@ -41,15 +42,18 @@ function getScrollMargin(section: HTMLElement) {
 export default function SectionNavigation({
   label,
   items,
-  scrollable = false,
-  actions,
+  responsive = false,
+  heading,
+  tourTarget,
 }: {
   label: string;
-  items: readonly SectionItem[];
-  scrollable?: boolean;
-  actions?: ReactNode;
+  items: readonly NavigationItem[];
+  responsive?: boolean;
+  tourTarget?: string;
+  heading?: (item: NavigationItem | undefined) => ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
+  const navigationFrame = useRef(0);
   const destination = useRef<{ section: HTMLElement; sectionTop: number; top: number; arrived: boolean } | null>(null);
   const [active, setActive] = useState(items[0]?.id);
 
@@ -65,6 +69,8 @@ export default function SectionNavigation({
 
     const update = () => {
       frame = 0;
+      if (navigationFrame.current) return;
+
       const viewport = getViewport(root);
       const requested = destination.current;
 
@@ -132,6 +138,8 @@ export default function SectionNavigation({
 
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(navigationFrame.current);
+      navigationFrame.current = 0;
       observer.disconnect();
       scroller.removeEventListener('scroll', schedule);
       scrollEvents.removeEventListener('scrollend', finishScroll);
@@ -139,42 +147,64 @@ export default function SectionNavigation({
     };
   }, [items]);
 
-  function goTo(event: MouseEvent<HTMLAnchorElement>, id: string) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  function goTo(id: string) {
     const bar = nav.current;
     const section = document.getElementById(id);
 
     if (!bar || !section) return;
-    event.preventDefault();
-    const root = getScrollRoot(bar);
-    const viewport = getViewport(root);
-    const stickyTop = Number.parseFloat(getComputedStyle(bar).top) || 0;
-    const sectionTop = section.getBoundingClientRect().top - viewport.top + viewport.scroll;
-    const offset = bar.offsetHeight + stickyTop + getScrollMargin(section);
-    const top = Math.max(0, Math.min(viewport.limit, sectionTop - offset));
-    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
-    const arrived = Math.abs(top - viewport.scroll) <= 1;
 
-    section.focus({ preventScroll: true });
     setActive(id);
-    destination.current = { section, sectionTop, top, arrived };
-    if (!arrived) (root ?? window).scrollTo({ top, behavior });
+
+    function scrollToSection(bar: HTMLElement, section: HTMLElement) {
+      const root = getScrollRoot(bar);
+      const viewport = getViewport(root);
+      const stickyTop = Number.parseFloat(getComputedStyle(bar).top) || 0;
+      const sectionTop = section.getBoundingClientRect().top - viewport.top + viewport.scroll;
+      const offset = bar.offsetHeight + stickyTop + getScrollMargin(section);
+      const top = Math.max(0, Math.min(viewport.limit, sectionTop - offset));
+      const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+      const arrived = Math.abs(top - viewport.scroll) <= 1;
+
+      destination.current = { section, sectionTop, top, arrived };
+      if (!arrived) (root ?? window).scrollTo({ top, behavior });
+    }
+
+    if (heading) {
+      // The new title can wrap, so use its rendered height for the scroll offset.
+      cancelAnimationFrame(navigationFrame.current);
+      navigationFrame.current = requestAnimationFrame(() => {
+        navigationFrame.current = 0;
+        scrollToSection(bar, section);
+      });
+    } else {
+      scrollToSection(bar, section);
+    }
   }
 
-  const hasActions = actions !== undefined && actions !== null;
+  function focusSection(id: string) {
+    document.getElementById(id)?.focus({ preventScroll: true });
+  }
 
-  const navigationItems = items.map(({ id, label: itemLabel, icon }) => (
+  function followLink(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !document.getElementById(id)) return;
+    event.preventDefault();
+    focusSection(id);
+    goTo(id);
+  }
+
+  const navigationItems = items.map(({ id, label: itemLabel, icon, disabled }) => (
     <ButtonBase
       key={id}
       component='a'
       href={`#${id}`}
+      disabled={disabled}
       aria-current={active === id ? 'location' : undefined}
-      onClick={(event) => goTo(event, id)}
+      onClick={(event) => followLink(event, id)}
       sx={{
         gap: 1,
         minHeight: 48,
         maxWidth: '100%',
-        flexShrink: scrollable ? 0 : undefined,
+        flexShrink: responsive ? 0 : undefined,
         px: { xs: 2, sm: 4 },
         py: 1,
         color: 'text.secondary',
@@ -194,56 +224,33 @@ export default function SectionNavigation({
   return (
     <Box
       component='nav'
+      data-tour={tourTarget}
       aria-label={label}
       ref={nav}
       sx={{
         position: 'sticky',
         top: 0,
         zIndex: 1,
-        bgcolor: 'background.default',
+        bgcolor: heading ? 'background.paper' : 'background.default',
+        ...(heading && { backgroundImage: 'none', boxShadow: 1 }),
         borderBottom: 1,
         borderColor: 'divider',
-        display: 'flex',
-        flexDirection: hasActions ? { xs: 'column', sm: 'row' } : undefined,
-        flexWrap: hasActions || scrollable ? 'nowrap' : 'wrap',
-        overflowX: scrollable && !hasActions ? 'auto' : undefined,
         minWidth: 0,
       }}
     >
-      {hasActions ? (
-        <>
-          <Box
-            data-section-navigation-items
-            sx={{
-              display: 'flex',
-              flex: 1,
-              minWidth: 0,
-              flexWrap: scrollable ? 'nowrap' : 'wrap',
-              overflowX: scrollable ? 'auto' : undefined,
-            }}
-          >
-            {navigationItems}
-          </Box>
-          <Box
-            data-section-navigation-actions
-            sx={{
-              display: 'flex',
-              flexShrink: 0,
-              alignItems: 'center',
-              justifyContent: 'center',
-              px: 2,
-              py: 1,
-              borderTop: { xs: 1, sm: 0 },
-              borderLeft: { xs: 0, sm: 1 },
-              borderColor: 'divider',
-              bgcolor: 'background.default',
-            }}
-          >
-            {actions}
-          </Box>
-        </>
+      {heading?.(items.find(({ id }) => id === active))}
+      {responsive ? (
+        <ResponsiveNavigation
+          label={label}
+          items={items.map((item) => ({ ...item, controls: item.id }))}
+          value={active}
+          onSelect={goTo}
+          focusSection={focusSection}
+        >
+          <Box sx={{ display: 'flex', whiteSpace: 'nowrap' }}>{navigationItems}</Box>
+        </ResponsiveNavigation>
       ) : (
-        navigationItems
+        <Box sx={{ display: 'flex', flexWrap: 'wrap' }}>{navigationItems}</Box>
       )}
     </Box>
   );

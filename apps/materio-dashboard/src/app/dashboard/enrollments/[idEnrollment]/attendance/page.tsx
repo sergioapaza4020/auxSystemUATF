@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -22,7 +23,8 @@ import {
 
 import { isAttendanceCriterion } from '@repo/grade-calculations';
 
-import { PageLoading } from '@/components/feedback/PageLoading';
+import { EnrollmentLoading } from '@/views/admin/enrollments/EnrollmentLoading';
+import ResponsiveNavigation from '@/components/ResponsiveNavigation';
 
 import { useAuth } from '@/hooks/useAuth';
 import { hasPermission } from '@/utils/hasPermission';
@@ -65,6 +67,14 @@ type PendingAttendanceAction =
   | { kind: 'delete'; idSession: number }
   | { kind: 'update'; idSession: number; date: string };
 
+const attendanceTabs = ['Asistencia', 'Historial de sesiones'].map((label, index) => ({
+  id: `attendance-tab-${index}`,
+  label,
+  controls: `attendance-panel-${index}`,
+}));
+
+const attendanceNavigationLabel = 'Vistas de asistencia';
+
 export default function AttendancePage() {
   const params = useParams();
   const router = useRouter();
@@ -87,7 +97,12 @@ export default function AttendancePage() {
   const canEditConfig =
     hasPermission(user, 'assistant-grade-scheme.update') && hasPermission(user, 'assistant-grade-scheme.get-one');
 
-  const { enrollment, loading: loadingEnrollment } = useEnrollment(idEnrollment);
+  const {
+    enrollment,
+    loading: loadingEnrollment,
+    error: enrollmentError,
+    load: reloadEnrollment,
+  } = useEnrollment(idEnrollment);
 
   const {
     sessions,
@@ -478,11 +493,15 @@ export default function AttendancePage() {
    */
 
   if (loadingEnrollment) {
-    return <PageLoading minHeight={300} />;
+    return <EnrollmentLoading />;
   }
 
   if (!enrollment) {
-    return <Typography color='error'>No se encontró la matriculación.</Typography>;
+    return (
+      <Alert severity='error' action={<Button onClick={reloadEnrollment}>Reintentar</Button>}>
+        {enrollmentError ?? 'No se encontró la matriculación.'}
+      </Alert>
+    );
   }
 
   return (
@@ -517,17 +536,18 @@ export default function AttendancePage() {
       )}
 
       <Paper variant='outlined' sx={{ borderRadius: 2 }}>
-        <Tabs
-          value={tab}
-          onChange={(_, value: number) => setTab(value)}
-          variant='scrollable'
-          scrollButtons='auto'
-          aria-label='Vistas de asistencia'
+        <ResponsiveNavigation
+          label={attendanceNavigationLabel}
+          items={attendanceTabs}
+          value={attendanceTabs[tab].id}
+          onSelect={(id) => setTab(attendanceTabs.findIndex((item) => item.id === id))}
         >
-          {['Asistencia', 'Historial de sesiones'].map((label, index) => (
-            <Tab key={label} label={label} id={`attendance-tab-${index}`} aria-controls={`attendance-panel-${index}`} />
-          ))}
-        </Tabs>
+          <Tabs value={tab} onChange={(_, value: number) => setTab(value)} aria-label={attendanceNavigationLabel}>
+            {attendanceTabs.map(({ id, label, controls }) => (
+              <Tab key={id} label={label} id={id} aria-controls={controls} />
+            ))}
+          </Tabs>
+        </ResponsiveNavigation>
       </Paper>
       <Box role='tabpanel' id='attendance-panel-0' aria-labelledby='attendance-tab-0' hidden={tab !== 0}>
         <Grid container spacing={3} alignItems='flex-start'>

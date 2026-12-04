@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { AttendanceAuthorizationMaintenance } from 'src/services/attendances/attendance-authorization-maintenance';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -10,6 +11,7 @@ import { UserImportWorker } from './user-import-worker';
 
 @Module({
   imports: [
+    AuditModule,
     ConfigModule.forRoot({ isGlobal: true, envFilePath: join(__dirname, '../../../.env') }),
     TypeOrmModule.forRoot({
       ...databaseConfig,

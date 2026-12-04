@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ActivitiesController } from 'src/controllers/activities/activities.controller';
@@ -7,7 +8,7 @@ import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme
 import { ActivitiesService } from 'src/services/activities/activities.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Activity, GradeSchemeDetail, Enrollment])],
+  imports: [AuditModule, TypeOrmModule.forFeature([Activity, GradeSchemeDetail, Enrollment])],
   providers: [ActivitiesService],
   controllers: [ActivitiesController],
   exports: [ActivitiesService],

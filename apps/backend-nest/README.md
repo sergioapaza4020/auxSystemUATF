@@ -1,98 +1,232 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
+<a id="inicio"></a>
+
+<div align="center">
+
+# ⚙️ SIGAD UATF · Backend
+
+### API académica, seguridad, auditoría y procesamiento asíncrono
+
+<p>
+  <img alt="Tipo" src="https://img.shields.io/badge/Servicio-API%20REST-2563EB?style=for-the-badge" />
+  <img alt="Procesos" src="https://img.shields.io/badge/Procesamiento-BullMQ-DC382D?style=for-the-badge&logo=redis&logoColor=white" />
 </p>
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
-
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
+<p>
+  <img alt="NestJS" src="https://img.shields.io/badge/NestJS-11-E0234E?style=flat-square&logo=nestjs&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-TypeORM-4169E1?style=flat-square&logo=postgresql&logoColor=white" />
+  <img alt="BullMQ" src="https://img.shields.io/badge/Redis-BullMQ-DC382D?style=flat-square&logo=redis&logoColor=white" />
 </p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
 
-## Description
+**[🏠 Inicio](../../README.md)** · **[🖥️ Frontend](../materio-dashboard/README.md)** · **[⚡ Worker](#-worker-y-colas)** · **[🧪 Pruebas](#-pruebas-y-calidad)**
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+</div>
 
-## Project setup
+---
 
-```bash
-$ pnpm install
-```
+> [!NOTE]
+> Este backend forma parte de un monorepo PNPM. Se recomienda instalar dependencias y administrar scripts desde la **raíz del proyecto**.
 
-## Compile and run the project
+## 🎯 Responsabilidad
 
-```bash
-# development
-$ pnpm run start
+La aplicación NestJS concentra las reglas de negocio y los endpoints del sistema, con persistencia en PostgreSQL. Un segundo punto de entrada permite ejecutar trabajos asíncronos a través de un worker BullMQ.
 
-# watch mode
-$ pnpm run start:dev
+| Dominio | Funcionalidades |
+| :--- | :--- |
+| 🔐 **Seguridad** | Login, JWT, refresh, sesiones, recuperación, roles y permisos |
+| 👥 **Administración** | Usuarios, facultades, carreras, cursos y matrículas |
+| 📝 **Calificaciones** | Notas, actividades, criterios, esquemas y ponderaciones |
+| 📍 **Asistencia** | Sesiones, marcas, QR, geolocalización y modo combinado |
+| 📄 **Informes** | Preparación y generación de documentos académicos |
+| 📥 **Operaciones masivas** | Importaciones, seguimiento y procesamiento en lotes |
+| 🛡️ **Auditoría** | Evidencia transaccional y API de consulta autorizada |
 
-# production mode
-$ pnpm run start:prod
-```
+## 🧰 Tecnologías principales
 
-## Run tests
+NestJS 11 · TypeORM 0.3 · PostgreSQL · Passport/JWT · Redis · BullMQ · Jest/Supertest · ExcelJS · Nodemailer · Swagger.
 
-```bash
-# unit tests
-$ pnpm run test
+## 🚀 Instalación y ejecución
 
-# e2e tests
-$ pnpm run test:e2e
+### Requisitos
 
-# test coverage
-$ pnpm run test:cov
-```
+- Node.js **24.14.1** recomendado para consistencia con la configuración de automatización existente.
+- PNPM **10.33.0**.
+- PostgreSQL accesible.
+- Redis accesible para funciones que usan colas y limitación distribuida.
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Desde la raíz:
 
 ```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+pnpm install
+pnpm --filter aux-system-uatf-backend dev
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+La API escucha en el puerto **3001** por defecto, salvo que `PORT` indique otro.
 
-## Resources
+| Recurso | URL local habitual |
+| :--- | :--- |
+| API REST | `http://localhost:3001/api` |
+| Swagger UI | `http://localhost:3001/api` |
 
-Check out a few resources that may come in handy when working with NestJS:
+### Compilar y ejecutar
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+```bash
+pnpm --filter aux-system-uatf-backend build
+pnpm --filter aux-system-uatf-backend prod
+```
 
-## Support
+## ⚙️ Variables de entorno
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Crear `apps/backend-nest/.env` usando [`.env.example`](.env.example) como referencia. Las variables se administran **por entorno**, nunca con secretos confirmados en Git.
 
-## Stay in touch
+| Categoría | Variables |
+| :--- | :--- |
+| Aplicación | `PORT`, `FRONTEND_URL`, `DATABASE_URL` |
+| Tokens | `JWT_ACCESS_SECRET`, `JWT_ACCESS_REFRESH` y sus expiraciones |
+| Sesiones | `AUTH_SESSION_TTL`, `AUTH_REMEMBERED_SESSION_TTL` |
+| Transporte web | `AUTH_TRANSPORT_KEY` |
+| Compatibilidad legacy | `AUTH_LEGACY_TRANSPORT_KEY`, `AUTH_LEGACY_TRANSPORT_UNTIL` |
+| Redis | `REDIS_HOST`, `REDIS_PORT`, opcionalmente `REDIS_PASSWORD` |
+| Importación | `BULK_USER_IMPORT_BATCH_SIZE` y controles de concurrencia |
+| QR | `ATTENDANCE_QR_ACTIVE_KID`, `ATTENDANCE_QR_KEYS_JSON` (opcionales) |
+| Archivos | Variables privadas de S3 y bucket de avatares |
+| Correo | SMTP o proveedor HTTP; claves y remitente |
+| Recuperación | `PASSWORD_RECOVERY_HMAC_KEY` y controles de IP confiable |
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+<details>
+<summary><strong>📋 Ejemplo mínimo de conexión local</strong></summary>
 
-## License
+```dotenv
+PORT=3001
+FRONTEND_URL=http://localhost:3000
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aux_system_db
+REDIS_HOST=localhost
+REDIS_PORT=6379
+SEED_DEMO_DATA=false
+```
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Es un **ejemplo parcial**. Deben completarse las demás variables obligatorias (por ejemplo, los secretos JWT y `AUTH_TRANSPORT_KEY`) según el `.env.example`.
+
+</details>
+
+<details>
+<summary><strong>🔑 Transporte de autenticación entre aplicaciones</strong></summary>
+
+`AUTH_TRANSPORT_KEY` debe ser idéntica a la configurada **en el servidor Next.js**, usando 32 bytes aleatorios codificados en hexadecimal:
+
+```bash
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+No compartirla con el navegador ni exponerla mediante variables `NEXT_PUBLIC_*`.
+
+El backend define una compatibilidad temporal para consumidores legacy mediante una clave separada. El corte máximo documentado en el código es **2026-12-08 00:00 UTC**; confirmar el estado de esa funcionalidad antes de habilitarla.
+
+</details>
+
+## 🗃️ Persistencia y migraciones
+
+El backend utiliza TypeORM y la conexión indicada por `DATABASE_URL`.
+
+```bash
+# Consultar el estado
+pnpm --filter aux-system-uatf-backend migration:show
+
+# Ejecutar migraciones
+pnpm --filter aux-system-uatf-backend migration:run
+
+# Revertir (operación potencialmente destructiva)
+pnpm --filter aux-system-uatf-backend migration:revert
+```
+
+> [!CAUTION]
+> **Confirma la base de datos antes de ejecutar migraciones.** El ejecutor de migraciones incorpora comprobaciones de seguridad y aplica transacciones por migración, pero una reversión podría eliminar estructuras o evidencia histórica. Utiliza bases desechables para ensayos de rollback.
+
+## ⚡ Worker y colas
+
+El procesador asíncrono de importaciones usa Redis/BullMQ y se ejecuta por separado de la API.
+
+```bash
+# Desarrollo
+pnpm --filter aux-system-uatf-backend worker:dev
+
+# Compilación
+pnpm --filter aux-system-uatf-backend worker:build
+
+# Ejecución compilada
+pnpm --filter aux-system-uatf-backend worker:prod
+```
+
+El worker y la API deben apuntar a los servicios del **mismo entorno**. Evita compartir una cola de desarrollo con un entorno institucional.
+
+## 🧪 Pruebas y calidad
+
+```bash
+# Suite Jest
+pnpm --filter aux-system-uatf-backend test
+
+# Pruebas de extremo a extremo
+pnpm --filter aux-system-uatf-backend test:e2e
+
+# Cobertura
+pnpm --filter aux-system-uatf-backend test:cov
+
+# Ejecución serial de Jest cuando corresponda
+pnpm --filter aux-system-uatf-backend exec jest --runInBand
+
+# Lint y formato
+pnpm --filter aux-system-uatf-backend lint
+pnpm --filter aux-system-uatf-backend format
+```
+
+> [!WARNING]
+> Algunas pruebas levantan PostgreSQL temporal y pueden entrar en conflicto cuando comparten recursos en Windows. Ejecuta pruebas destructivas únicamente en entornos aislados y no utilices bases de producción.
+
+<details>
+<summary><strong>📜 Referencia de scripts</strong></summary>
+
+| Script | Propósito |
+| :--- | :--- |
+| `dev` / `debug` | Desarrollo y depuración |
+| `build` / `prod` | Compilación y ejecución de API |
+| `worker:dev` / `worker:build` / `worker:prod` | Ciclo de vida del worker |
+| `test` / `test:watch` / `test:cov` / `test:e2e` | Pruebas |
+| `lint` / `lint:fix` | ESLint |
+| `format` / `format:fix` | Prettier |
+| `migration:generate` / `migration:create` | Crear migraciones |
+| `migration:show` / `migration:run` / `migration:revert` | Administrar migraciones |
+| `seed` / `seed:own-enrollments` | Utilidades de carga y sincronización; revisar antes de ejecutar |
+| `mail:verify` / `mail:test` | Diagnósticos de correo; evitar envíos reales no deseados |
+
+</details>
+
+## 🔐 Seguridad y auditoría
+
+- Autenticar solicitudes mediante los mecanismos definidos en NestJS.
+- Aplicar autorización por rol, permiso y ámbito cuando corresponda.
+- Mantener los secretos fuera del repositorio, los logs y las respuestas HTTP.
+- Usar la misma transacción PostgreSQL para mutaciones críticas y sus eventos de auditoría.
+- Mantener el historial combinado de asistencia y las referencias de auditoría de forma coherente.
+- No ejecutar pruebas o migraciones destructivas sobre bases compartidas.
+
+## 🐳 Contenedores
+
+El `docker-compose.yml` de la raíz configura PostgreSQL, Redis, API, worker y frontend. Para ejecutar todo el conjunto, consultar el [README principal](../../README.md).
+
+## 📚 Enlaces internos
+
+- [Documentación general](../../README.md)
+- [Frontend](../materio-dashboard/README.md)
+- [Variables de entorno](.env.example)
+
+---
+
+<div align="center">
+
+**SIGAD UATF** · Backend NestJS
+
+<sub>Servicios académicos, seguridad y procesamiento asíncrono</sub>
+
+<a href="#inicio">↑ Volver al inicio</a>
+
+</div>

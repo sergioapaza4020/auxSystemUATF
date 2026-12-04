@@ -1,3 +1,6 @@
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
+import { tap } from 'rxjs';
+import { AuditService } from '../audit/audit.service';
 import * as Excel from 'exceljs';
 import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -15,7 +18,6 @@ import { Activity } from 'src/entities/activities/activity.entity';
 import { BulkOperation } from 'src/entities/bulk-operations/bulk-operation.entity';
 import { BulkOperationRow } from 'src/entities/bulk-operations/bulk-operation-row.entity';
 import { Enrollment } from 'src/entities/enrollments/enrollments.entity';
-import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
 import { Grade } from 'src/entities/grades/grades.entity';
 import { ActivitiesService } from '../activities/activities.service';
 import { BulkOperationsService } from '../bulk-operations/bulk-operations.service';
@@ -64,7 +66,6 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
     );
     const enrollment = source.getRepository(Enrollment);
     const activity = source.getRepository(Activity);
-    const details = source.getRepository(GradeSchemeDetail);
     enrollments = new EnrollmentsService(
       enrollment,
       {} as UsersService,
@@ -74,11 +75,10 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
     grades = new GradesService(
       source.getRepository(Grade),
       enrollment,
-      details,
-      activity,
       enrollments,
+      new AuditService(),
     );
-    activities = new ActivitiesService(activity, details, enrollment);
+    activities = new ActivitiesService(activity, new AuditService());
     service = new GradeImportService(
       source,
       enrollments,
@@ -120,7 +120,20 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
     });
     app.useGlobalGuards(new PermissionsGuard(new Reflector()));
     app.useGlobalPipes(createValidationPipe());
-    app.useGlobalInterceptors(new ResponseInterceptor());
+    app.useGlobalInterceptors(
+      {
+        intercept(context, next) {
+          const http = context.switchToHttp();
+          return next.handle().pipe(
+            tap(() => {
+              if (http.getRequest<Request>().headers['x-fixture-drop-response'] === 'yes')
+                http.getResponse<Response>().destroy();
+            }),
+          );
+        },
+      },
+      new ResponseInterceptor(),
+    );
     app.setGlobalPrefix('api');
     await app.init();
   }, 120000);
@@ -165,8 +178,11 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
       .attach('file', workbook.buffer, workbook.originalname)
       .expect(200);
     const { operationId } = (response.body as { data: { operationId: string } }).data;
+    const started = performance.now();
     const confirmed = await client.post(`${path}/${operationId}/confirm`).expect(200);
+    process.stdout.write(`AUDIT import skipped HTTP ms ${performance.now() - started}\n`);
     expect(confirmed.body).toMatchObject({ status: true, data: { skipped: 1, updated: 0 } });
+    expect(await database.source.getRepository(AuditLog).countBy({ operationId })).toBe(0);
   });
 
   it('bloquea RU duplicado, ajeno y vacío, fecha inválida, nota inválida y columnas repetidas', async () => {
@@ -248,9 +264,28 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
       service.confirm(actor, 1, preview.operationId!),
       service.confirm(actor, 1, preview.operationId!),
     ]);
-    expect(results.some((result) => result.status === 'fulfilled')).toBe(true);
+    expect(results.every((result) => result.status === 'fulfilled')).toBe(true);
     const result = await service.confirm(actor, 1, preview.operationId!);
     expect(result).toMatchObject({ created: 2, updated: 0, newActivities: 1, empty: 2 });
+    const evidence = await database.source.getRepository(AuditLog).findBy({
+      operationId: preview.operationId!,
+    });
+    expect(evidence.filter((event) => event.entityType === 'GRADE')).toHaveLength(2);
+    expect(evidence).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          outcome: 'CONFIRMED',
+          action: 'CREATE',
+          actorId: 1,
+          courseId: 1,
+          semesterId: 1,
+          correlationId: preview.operationId,
+          before: null,
+          after: { activityId: existingId, criterionId: 1, enrollmentId: 3, score: '0' },
+        }),
+      ]),
+    );
+    expect(new Set(evidence.map(({ idempotencyKey }) => idempotencyKey)).size).toBe(3);
     expect(await database.source.getRepository(Activity).countBy({ name: 'Laboratorio 1' })).toBe(
       1,
     );
@@ -292,6 +327,24 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
     await expect(service.confirm(actor, 1, preview.operationId!)).resolves.toMatchObject({
       updated: 1,
     });
+    const event = await database.source
+      .getRepository(AuditLog)
+      .findOneByOrFail({ operationId: preview.operationId! });
+    expect(event).toMatchObject({
+      action: 'UPDATE',
+      actorId: 1,
+      before: { score: '70' },
+      after: { score: '20' },
+    });
+    const unchanged = await service.preview(actor, 1, workbook, options);
+    const started = performance.now();
+    await service.confirm(actor, 1, unchanged.operationId!);
+    process.stdout.write(`AUDIT import unchanged ms ${performance.now() - started}\n`);
+    expect(
+      await database.source
+        .getRepository(AuditLog)
+        .countBy({ operationId: unchanged.operationId! }),
+    ).toBe(0);
   });
 
   it('revierte actividades y permite reintentar después de un fallo de escritura', async () => {
@@ -304,20 +357,103 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
       ...emptyOptions,
       choices: [{ column: 'B', detailId: 1 }],
     });
-    const mock = jest.spyOn(grades, 'saveBulk').mockRejectedValueOnce(new Error('Fallo de prueba'));
+    const operationId = preview.operationId!;
+    await database.source.query(`ALTER TABLE audit_logs ADD CONSTRAINT import_failure
+      CHECK (operation_id IS NULL) NOT VALID`);
     try {
-      await expect(service.confirm(actor, 1, preview.operationId!)).rejects.toThrow(
-        'Fallo de prueba',
-      );
+      await expect(service.confirm(actor, 1, operationId)).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'import_failure',
+      });
+      expect(await database.source.getRepository(AuditLog).countBy({ operationId })).toBe(0);
+      expect(
+        await database.source.getRepository(BulkOperation).findOneByOrFail({
+          idBulkOperation: operationId,
+        }),
+      ).toMatchObject({ status: 'READY' });
       expect(
         await database.source.getRepository(Activity).findOneBy({ name: 'Actividad atómica' }),
       ).toBeNull();
     } finally {
-      mock.mockRestore();
+      await database.source.query('ALTER TABLE audit_logs DROP CONSTRAINT import_failure');
     }
     await expect(service.confirm(actor, 1, preview.operationId!)).resolves.toMatchObject({
       created: 1,
     });
+  });
+
+  it('reconciles an ignored successful HTTP response and preserves one durable event', async () => {
+    const workbook = await file([
+      ['RU', 'Práctica 1'],
+      [null, '15/10/2026'],
+      ['0002', 96],
+    ]);
+    const client = request(app.getHttpServer() as Server);
+    const path = '/api/grades/import/1';
+    const preview = await client
+      .post(`${path}/preview`)
+      .field('options', JSON.stringify({ ...emptyOptions, updateExisting: true }))
+      .attach('file', workbook.buffer, workbook.originalname)
+      .expect(200);
+    const { operationId } = (preview.body as { data: { operationId: string } }).data;
+    const url = `${path}/${operationId}/confirm`;
+    await expect(client.post(url).set('x-fixture-drop-response', 'yes')).rejects.toMatchObject({
+      code: 'ECONNRESET',
+    });
+    expect((await client.post(url).expect(200)).body).toMatchObject({ data: { updated: 1 } });
+    expect(
+      await database.source.getRepository(BulkOperation).findOneByOrFail({
+        idBulkOperation: operationId,
+      }),
+    ).toMatchObject({ status: 'COMPLETED' });
+    expect(await database.source.getRepository(AuditLog).findBy({ operationId })).toMatchObject([
+      { action: 'UPDATE', after: { score: '96' }, correlationId: operationId },
+    ]);
+  });
+
+  it('revalidates the preview after a concurrent matrix commit under SERIALIZABLE', async () => {
+    const workbook = await file([
+      ['RU', 'Práctica 1'],
+      [null, '15/10/2026'],
+      ['0002', 95],
+    ]);
+    const preview = await service.preview(actor, 1, workbook, {
+      ...emptyOptions,
+      updateExisting: true,
+    });
+    let resume!: () => void;
+    let reached!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const entered = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const spy = jest.spyOn(grades, 'saveBulk').mockImplementationOnce(async (...args) => {
+      reached();
+      await paused;
+      return grades.saveBulk(...args);
+    });
+    const result = service.confirm(actor, 1, preview.operationId!).catch((error: unknown) => error);
+    try {
+      await Promise.race([
+        entered,
+        result.then(() => {
+          throw new Error('Import ended before reaching write');
+        }),
+      ]);
+      await grades.saveBulk(actor, 1, {
+        grades: [{ enrollmentId: 2, activityId: existingId, score: 94 }],
+      });
+    } finally {
+      resume();
+      await result;
+      spy.mockRestore();
+    }
+    expect(await result).toMatchObject({ status: 409 });
+    expect(
+      await database.source.getRepository(AuditLog).countBy({ operationId: preview.operationId! }),
+    ).toBe(0);
   });
 
   it('detecta una actividad creada entre vista previa y confirmación', async () => {
@@ -432,6 +568,13 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
       await database.source
         .getRepository(Grade)
         .countBy({ activity: { idActivity: activity.idActivity } }),
+    ).toBe(501);
+    expect(
+      await database.source.getRepository(AuditLog).countBy({
+        operationId: preview.operationId!,
+        entityType: 'GRADE',
+        action: 'CREATE',
+      }),
     ).toBe(501);
   });
 });

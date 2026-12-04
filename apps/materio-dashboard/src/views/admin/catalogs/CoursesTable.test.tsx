@@ -5,7 +5,7 @@ import { TableRow } from '@mui/material';
 
 import { useCatalogPage } from '@/hooks/useCatalogPage';
 import { getCoursesPage } from '@/api/courses.service';
-import { PaginationTable } from '@/components/table';
+import { PaginationTable, StatusChip } from '@/components/table';
 import { elements, hookHarness } from '@/test-utils/hook-harness';
 import { CatalogToolbar } from './CatalogToolbar';
 import { ReferenceCatalogTable } from './ReferenceCatalogTable';
@@ -51,6 +51,7 @@ describe('Courses remote table', () => {
 
     expect(useCatalogPage).toHaveBeenCalledWith(getCoursesPage, true);
     expect(elements(tree, TableRow)).toHaveLength(2);
+    expect(elements<React.ComponentProps<typeof StatusChip>>(tree, StatusChip)[0].props.active).toBe(false);
     const pager = elements<React.ComponentProps<typeof PaginationTable>>(tree, PaginationTable)[0].props;
 
     expect(pager).toMatchObject({ count: 71, page: 1, rowsPerPage: 5 });

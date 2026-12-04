@@ -1,7 +1,7 @@
 'use client';
 
 // React Imports
-import { forwardRef, useEffect, useState } from 'react';
+import { forwardRef } from 'react';
 import type { AnchorHTMLAttributes, ForwardRefRenderFunction, ReactElement, ReactNode } from 'react';
 
 // Next Imports
@@ -23,7 +23,7 @@ import useVerticalNav from '../../hooks/useVerticalNav';
 import useVerticalMenu from '../../hooks/useVerticalMenu';
 
 // Util Imports
-import { renderMenuIcon } from '../../utils/menuUtils';
+import { isMenuItemActive, renderMenuIcon } from '../../utils/menuUtils';
 import { menuClasses } from '../../utils/menuClasses';
 
 // Styled Component Imports
@@ -67,11 +67,9 @@ const MenuItem: ForwardRefRenderFunction<HTMLLIElement, MenuItemProps> = (props,
     ...rest
   } = props;
 
-  // States
-  const [active, setActive] = useState(false);
-
   // Hooks
   const pathname = usePathname();
+  const active = !!rest.href && isMenuItemActive(pathname, rest.href, exactMatch, activeUrl);
   const { menuItemStyles, renderExpandedMenuItemIcon, textTruncate } = useVerticalMenu();
 
   const { toggleVerticalNav, isToggled, isBreakpointReached } = useVerticalNav();
@@ -101,21 +99,6 @@ const MenuItem: ForwardRefRenderFunction<HTMLLIElement, MenuItemProps> = (props,
     }
   };
 
-  // Change active state when the url changes
-  useEffect(() => {
-    const href = rest.href;
-
-    if (href) {
-      // Check if the current url matches any of the children urls
-      if (exactMatch ? pathname === href : activeUrl && pathname.includes(activeUrl)) {
-        setActive(true);
-      } else {
-        setActive(false);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
-
   // Call the onActiveChange callback when the active state changes.
   useUpdateEffect(() => {
     onActiveChange?.(active);
@@ -139,6 +122,7 @@ const MenuItem: ForwardRefRenderFunction<HTMLLIElement, MenuItemProps> = (props,
       <MenuButton
         className={classnames(menuClasses.button, { [menuClasses.active]: active })}
         tabIndex={disabled ? -1 : 0}
+        aria-current={active ? (pathname === rest.href ? 'page' : 'location') : undefined}
         {...rest}
         onClick={(e) => {
           handleClick();

@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { In } from 'typeorm';
 import { CourseRelations } from '@common/enums/courseRelations';
 import { INestApplication } from '@nestjs/common';
@@ -32,6 +33,7 @@ describe('Own enrollments with signed persona JWTs and real guards', () => {
     const module = await Test.createTestingModule({
       controllers: [EnrollmentsController],
       providers: [
+        AuditService,
         EnrollmentsService,
         JwtStrategy,
         {

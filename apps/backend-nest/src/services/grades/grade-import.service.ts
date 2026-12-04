@@ -21,6 +21,11 @@ import { BulkOperationsService } from '../bulk-operations/bulk-operations.servic
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { GradesService } from './grades.service';
 import {
+  compareGradeCells,
+  isGradeWriteConflict,
+  retryGradeWrite,
+} from './grade-write-coordination';
+import {
   gradeWorkbook,
   normalizeActivityName,
   readGradeWorkbook,
@@ -383,14 +388,29 @@ export class GradeImportService {
 
   async confirm(user: JwtPayload, enrollmentId: number, operationId: string) {
     try {
-      await this.context(this.database.manager, user, enrollmentId);
-      const stored = await this.operations.getById(operationId, user.idUser);
-      if (
-        stored.type !== BulkOperationType.GRADE_IMPORT ||
-        stored.metadata?.enrollmentId !== enrollmentId
-      )
-        throw new NotFoundException('Operación fuera del contexto de la materia');
-      if (stored.status === BulkOperationStatus.COMPLETED) return stored.metadata.result;
+      return await retryGradeWrite(() => this.confirmOnce(user, enrollmentId, operationId));
+    } catch (error: unknown) {
+      if (isGradeWriteConflict(error))
+        throw new ConflictException('Hubo una edición simultánea. Genera una nueva vista previa');
+      throw error;
+    }
+  }
+
+  private async storedImport(user: JwtPayload, enrollmentId: number, operationId: string) {
+    const stored = await this.operations.getById(operationId, user.idUser);
+    if (
+      stored.type !== BulkOperationType.GRADE_IMPORT ||
+      stored.metadata?.enrollmentId !== enrollmentId
+    )
+      throw new NotFoundException('Operación fuera del contexto de la materia');
+    return stored;
+  }
+
+  private async confirmOnce(user: JwtPayload, enrollmentId: number, operationId: string) {
+    await this.context(this.database.manager, user, enrollmentId);
+    const stored = await this.storedImport(user, enrollmentId, operationId);
+    if (stored.status === BulkOperationStatus.COMPLETED) return stored.metadata?.result;
+    try {
       return await this.operations.executeReady(
         operationId,
         user.idUser,
@@ -443,23 +463,27 @@ export class GradeImportService {
                   dueDate: column.dueDate,
                   gradeSchemeDetailId: column.detail.id,
                 },
-                { manager, enrollmentId },
+                { manager, enrollmentId, operationId: operation.idBulkOperation },
               );
               activityIds.set(column.column, activity.idActivity);
             }
           }
           const changes = plan.cells.filter((cell) => updateExisting || cell.previous === null);
-          for (let offset = 0; offset < changes.length; offset += 500) {
-            const grades = changes.slice(offset, offset + 500).map((cell) => {
+          // All chunks share one transaction and acquire cell locks in one global order.
+          const ordered = changes
+            .map((cell) => {
               const activityId = activityIds.get(cell.column);
               if (activityId === undefined) throw new ConflictException('Actividad sin resolver');
               return { activityId, enrollmentId: cell.enrollmentId, score: cell.score };
-            });
+            })
+            .sort(compareGradeCells);
+          for (let offset = 0; offset < ordered.length; offset += 500) {
+            const grades = ordered.slice(offset, offset + 500);
             const result = await this.grades.saveBulk(
               user,
               enrollmentId,
               { grades },
-              { manager, updateExisting },
+              { manager, updateExisting, operationId: operation.idBulkOperation },
             );
             if (result.grades.length !== grades.length)
               throw new ConflictException('Las notas cambiaron. Revisa el archivo otra vez');
@@ -479,13 +503,11 @@ export class GradeImportService {
         },
       );
     } catch (error: unknown) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        (error.code === '40001' || error.code === '40P01')
-      )
-        throw new ConflictException('Hubo una edición simultánea. Genera una nueva vista previa');
+      // The READY check can observe a concurrent confirmation after the opening lookup.
+      if (error instanceof ConflictException) {
+        const current = await this.storedImport(user, enrollmentId, operationId);
+        if (current.status === BulkOperationStatus.COMPLETED) return current.metadata?.result;
+      }
       throw error;
     }
   }

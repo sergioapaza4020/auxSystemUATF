@@ -74,7 +74,7 @@ export function RoleEditDialog({
 
         <Button
           variant='contained'
-          color='info'
+          color='primary'
           type='submit'
           form='role-form'
           disabled={loading || loadingPermissions || !isValid}

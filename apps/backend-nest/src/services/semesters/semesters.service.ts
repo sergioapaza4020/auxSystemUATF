@@ -11,7 +11,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { SemesterCreateDto } from 'src/dtos/semesters/semesters.dto';
 import { Semester } from 'src/entities/semesters/semester.entity';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 
 @Injectable()
 export class SemestersService {
@@ -62,8 +62,8 @@ export class SemestersService {
     });
   }
 
-  async getOneByPeriodYear(period: SemesterNumber, year: number) {
-    return this.semesterRepository.findOne({
+  async getOneByPeriodYear(period: SemesterNumber, year: number, manager?: EntityManager) {
+    return (manager?.getRepository(Semester) ?? this.semesterRepository).findOne({
       where: { period, year, isActive: true },
     });
   }

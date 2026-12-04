@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { plainToInstance } from 'class-transformer';
@@ -50,6 +51,7 @@ describe('Sessions SQL pagination', () => {
     limit = 0;
     const module = await Test.createTestingModule({
       providers: [
+        AuditService,
         SessionsService,
         {
           provide: getRepositoryToken(UserSession),

@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import type { Request, Response, NextFunction } from 'express';
 import { Queue } from 'bullmq';
 import { AttendanceRateLimitService } from './attendance-rate-limit.service';
@@ -208,6 +209,7 @@ isolated('COMB-6 real HTTP login, combined flow and disposable PostgreSQL', () =
       controllers: [AuthController, AttendancesController],
       providers: [
         AuthService,
+        AuditService,
         UsersService,
         SessionsService,
         JwtService,

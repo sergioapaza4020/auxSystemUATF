@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersController } from 'src/controllers/users/users.controller';
@@ -18,6 +19,7 @@ import { EmailChangeController } from 'src/controllers/users/email-change.contro
 
 @Module({
   imports: [
+    AuditModule,
     TypeOrmModule.forFeature([User, UserCourse, EmailChangeRequest]),
     MailModule,
     RolesModule,

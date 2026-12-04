@@ -1,3 +1,5 @@
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -13,6 +15,8 @@ it('initializes the real worker module with isolated infrastructure, without an 
   const module = await Test.createTestingModule({ imports: [WorkerModule] })
     .overrideProvider(DataSource)
     .useValue(source)
+    .overrideProvider(getRepositoryToken(AuditLog))
+    .useValue({})
     .overrideProvider(ConfigService)
     .useValue(new ConfigService({ REDIS_HOST: 'localhost' }))
     .overrideProvider(getQueueToken(USER_IMPORT_QUEUE))

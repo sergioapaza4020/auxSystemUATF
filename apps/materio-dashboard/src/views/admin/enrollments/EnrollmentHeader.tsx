@@ -7,13 +7,15 @@ import { getRoleLabel } from '@/utils/roles/getRoleLabel';
 
 interface EnrollmentHeaderProps {
   enrollment: IEnrollment;
+  tourTarget?: string;
 }
 
-export function EnrollmentHeader({ enrollment }: EnrollmentHeaderProps) {
+export function EnrollmentHeader({ enrollment, tourTarget }: EnrollmentHeaderProps) {
   const isAssistant = enrollment.role === UserRole.ASSISTANT;
 
   return (
     <Card
+      data-tour={tourTarget}
       variant='outlined'
       sx={{
         borderRadius: 3,

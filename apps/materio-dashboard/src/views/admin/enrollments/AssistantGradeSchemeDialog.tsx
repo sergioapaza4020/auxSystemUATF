@@ -38,6 +38,8 @@ interface AssistantGradeSchemeDialogProps {
   loading: boolean;
   gradeItems: IGradeItem[];
   loadingGradeItems: boolean;
+  gradeItemsError?: string;
+  onRetryGradeItems?: () => void;
   initialValue?: IAssistantGradeSchemeCreate;
   archivedDetails?: IAssistantGradeSchemeDetail[];
   onClose: () => void;
@@ -49,6 +51,8 @@ export function AssistantGradeSchemeDialog({
   loading,
   gradeItems,
   loadingGradeItems,
+  gradeItemsError,
+  onRetryGradeItems,
   initialValue,
   archivedDetails = [],
   onClose,
@@ -131,6 +135,11 @@ export function AssistantGradeSchemeDialog({
         {error && (
           <Alert severity='error' sx={{ mb: 3 }}>
             {error}
+          </Alert>
+        )}
+        {gradeItemsError && (
+          <Alert severity='error' action={<Button onClick={onRetryGradeItems}>Reintentar</Button>} sx={{ mb: 3 }}>
+            {gradeItemsError}
           </Alert>
         )}
         {!!form.deactivateDetailIds?.length && (

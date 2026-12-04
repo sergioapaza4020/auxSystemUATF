@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { Button, Dialog, Tabs } from '@mui/material';
 
 import AttendancePage from '@/app/dashboard/enrollments/[idEnrollment]/attendance/page';
+import ResponsiveNavigation from '@/components/ResponsiveNavigation';
 import { AttendanceStatus as S } from '@/enums/attendanceStatus';
 import { AttendanceSheet } from './AttendanceSheet';
 import { AttendanceHistory } from './AttendanceHistory';
@@ -279,7 +280,14 @@ describe('attendance paginated page integration', () => {
     sheet = find<Sheet>(tree, AttendanceSheet);
     expect(sheet.hasChanges).toBe(true);
     find<React.ComponentProps<typeof Tabs>>(tree, Tabs).onChange?.({} as React.SyntheticEvent, 1);
+    const compact = find<React.ComponentProps<typeof ResponsiveNavigation>>(h.render(), ResponsiveNavigation);
+
+    expect(compact.value).toBe('attendance-tab-1');
     expect(find<Sheet>(h.render(), AttendanceSheet).attendance[10]).toBe(S.EXCUSED);
+    compact.onSelect('attendance-tab-0');
+    expect(find<React.ComponentProps<typeof ResponsiveNavigation>>(h.render(), ResponsiveNavigation).value).toBe(
+      'attendance-tab-0',
+    );
     expect(find<React.ComponentProps<typeof AttendanceSidebar>>(h.render(), AttendanceSidebar).total).toBe(60);
   });
   it('saves only dirty records once and keeps drafts on a failed bulk', async () => {

@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { bulkImportMock } from '@common/test-mocks/bulk-import.mock';
 import { BulkOperationsService } from '../bulk-operations/bulk-operations.service';
 import { EntityManager } from 'typeorm';
@@ -129,6 +130,7 @@ async function setup(users: User[] = [student(1), student(2)]) {
   const module = await Test.createTestingModule({
     providers: [
       CareerStudentImportService,
+      { provide: AuditService, useValue: { recordMany: jest.fn() } },
       { provide: BulkOperationsService, useValue: stored.bulk },
       { provide: getRepositoryToken(Career), useValue: { manager: { ...manager, transaction } } },
     ],

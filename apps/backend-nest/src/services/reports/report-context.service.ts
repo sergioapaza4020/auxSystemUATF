@@ -84,6 +84,15 @@ export class ReportContextService {
     const enrollment = await this.enrollments.getAssistantEnrollment(user.idUser, id, manager);
     if (!enrollment.user.isActive)
       throw new NotFoundException('Asignación de auxiliar no disponible');
+    if (manager) {
+      // Group is part of the draft identity and can change without updating the enrollment row.
+      const course = await manager.getRepository(Course).findOneOrFail({
+        where: { idCourse: enrollment.course.idCourse },
+        select: { idCourse: true, group: true },
+        lock: { mode: 'pessimistic_read' },
+      });
+      enrollment.course.group = course.group;
+    }
     return enrollment;
   }
 

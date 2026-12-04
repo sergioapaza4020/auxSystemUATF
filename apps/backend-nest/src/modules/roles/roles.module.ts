@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RolesController } from 'src/controllers/roles/roles.controller';
@@ -6,7 +7,7 @@ import { RolesService } from 'src/services/roles/roles.service';
 import { PermissionsModule } from '../permissions/permissions.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Role]), PermissionsModule],
+  imports: [AuditModule, TypeOrmModule.forFeature([Role]), PermissionsModule],
   providers: [RolesService],
   controllers: [RolesController],
   exports: [RolesService],

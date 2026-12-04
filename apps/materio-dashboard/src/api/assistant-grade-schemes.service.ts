@@ -43,9 +43,11 @@ function normalizeScheme(scheme: SchemeResponse): IAssistantGradeScheme {
 export const getMyAssistantGradeScheme = async (
   idCourse: number,
   idEnrollment?: number,
+  signal?: AbortSignal,
 ): Promise<IAssistantGradeScheme | null> => {
   const response = await instance.get<{ data: SchemeResponse | null }>(`/assistant-grade-schemes/course/${idCourse}`, {
     params: idEnrollment ? { enrollmentId: idEnrollment } : undefined,
+    signal,
   });
 
   return response.data.data === null ? null : normalizeScheme(response.data.data);

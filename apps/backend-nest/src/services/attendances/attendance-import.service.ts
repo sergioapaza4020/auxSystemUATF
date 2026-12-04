@@ -420,6 +420,7 @@ export class AttendanceImportService {
                 },
                 undefined,
                 manager,
+                operation.idBulkOperation,
               );
           }
           operation.metadata = { ...metadata, sessions: availability, result: plan.summary };

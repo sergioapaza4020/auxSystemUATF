@@ -66,7 +66,11 @@ export function StudentAttendanceRegistration({
   const busy = state.phase !== 'IDLE';
 
   return (
-    <Card component='section' aria-labelledby='student-attendance-registration-title'>
+    <Card
+      data-tour={!state.loading && !state.listError ? 'student-course-attendance' : undefined}
+      component='section'
+      aria-labelledby='student-attendance-registration-title'
+    >
       <CardContent>
         <Stack spacing={2}>
           <Stack direction='row' spacing={1} alignItems='center' justifyContent='space-between'>

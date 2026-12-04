@@ -1,3 +1,5 @@
+import { tap } from 'rxjs';
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
 import * as Excel from 'exceljs';
 import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -98,7 +100,20 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
     });
     app.useGlobalGuards(new PermissionsGuard(new Reflector()));
     app.useGlobalPipes(createValidationPipe());
-    app.useGlobalInterceptors(new ResponseInterceptor());
+    app.useGlobalInterceptors(
+      {
+        intercept(context, next) {
+          const http = context.switchToHttp();
+          return next.handle().pipe(
+            tap(() => {
+              if (http.getRequest<Request>().headers['x-fixture-drop-response'] === 'yes')
+                http.getResponse<Response>().destroy();
+            }),
+          );
+        },
+      },
+      new ResponseInterceptor(),
+    );
     app.setGlobalPrefix('api');
     await app.init();
   }, 120000);
@@ -431,7 +446,9 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       .attach('file', input.buffer, input.originalname)
       .expect(200);
     const { operationId } = (preview.body as { data: { operationId: string } }).data;
-    const confirmed = await client.post(`${path}/${operationId}/confirm`).expect(200);
+    const confirmRoute = `${path}/${operationId}/confirm`;
+    await expect(client.post(confirmRoute).set('x-fixture-drop-response', 'yes')).rejects.toThrow();
+    const confirmed = await client.post(confirmRoute).expect(200);
     expect(confirmed.body).toMatchObject({
       status: true,
       data: { created: 2, present: 1, excused: 1 },
@@ -452,6 +469,35 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
           mark.markedBy?.idUser === actor.idUser,
       ),
     ).toBe(true);
+    const audit = database.source.getRepository(AuditLog);
+    const events = await audit.findBy({ operationId });
+    expect(events).toHaveLength(3);
+    expect(
+      events.every(
+        (event) =>
+          event.actorId === actor.idUser &&
+          event.attendanceSessionId === sessionId &&
+          event.correlationId === operationId,
+      ),
+    ).toBe(true);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          entityType: 'ATTENDANCE_SESSION',
+          action: 'CREATE',
+          before: null,
+        }),
+        expect.objectContaining({
+          entityType: 'ATTENDANCE',
+          action: 'CREATE',
+          enrollmentId: 2,
+          after: { status: 'PRESENT', method: 'MANUAL', observationDigest: null },
+        }),
+      ]),
+    );
+    const replay = await client.post(`${path}/${operationId}/confirm`).expect(200);
+    expect(replay.body).toEqual(confirmed.body);
+    expect(await audit.countBy({ operationId })).toBe(3);
     const after = await academicAttendanceCounts(repository, 1, [2, 3], new Date());
     for (const row of after) {
       const old = before.find((item) => item.enrollmentId === row.enrollmentId)!;
@@ -461,6 +507,81 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
     }
   });
 
+  it('audita solo diferencias efectivas y conserva evidencia cuando borra la sesión', async () => {
+    const start = performance.now();
+    const session = await attendance.createSession(1, { enrollmentId: 1, date: day(10) });
+    const id = session.idAttendanceSession;
+    const evidence = database.source.getRepository(AuditLog);
+    const marks = database.source.getRepository(Attendance);
+    const change = {
+      attendances: [
+        { enrollmentId: 2, status: Status.PRESENT },
+        { enrollmentId: 3, status: Status.ABSENT },
+      ],
+    };
+    await attendance.saveAttendances(1, id, change);
+    await attendance.saveAttendances(1, id, change);
+    await attendance.saveAttendances(1, id, {
+      attendances: [{ enrollmentId: 2, status: Status.EXCUSED, observation: 'Motivo reservado' }],
+    });
+    await attendance.deleteAttendance(1, id, 2);
+    await attendance.saveAttendances(1, id, change);
+    await attendance.updateSessionTopic(1, id, { topic: 'Texto privado de prueba' });
+    await attendance.deleteSession(1, id);
+    const events = await evidence.findBy({ attendanceSessionId: id });
+    expect(events).toHaveLength(7);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ entityType: 'ATTENDANCE', action: 'CREATE', enrollmentId: 2 }),
+        expect.objectContaining({
+          entityType: 'ATTENDANCE_SESSION',
+          action: 'DELETE',
+          after: null,
+          metadata: { assistantEnrollmentId: 1, processedCount: 1 },
+        }),
+      ]),
+    );
+    const correction = events.find(
+      (event) => event.entityType === 'ATTENDANCE' && event.action === 'UPDATE',
+    );
+    const deletion = events.find(
+      (event) => event.entityType === 'ATTENDANCE' && event.action === 'DELETE',
+    );
+    expect(correction).toMatchObject({
+      before: { status: 'PRESENT' },
+      after: { status: 'EXCUSED' },
+    });
+    expect(deletion).toMatchObject({ before: { status: 'EXCUSED' }, after: null });
+    expect(JSON.stringify(events)).not.toContain('Texto privado de prueba');
+    expect(JSON.stringify(events)).not.toContain('Motivo reservado');
+    expect(await marks.countBy({ attendanceSession: { idAttendanceSession: id } })).toBe(0);
+    process.stdout.write(
+      `AUDIT attendance synthetic lifecycle ms ${Math.round(performance.now() - start)}\n`,
+    );
+  });
+
+  it('revierte sesión, marcas y cabecera durable si falla la evidencia de una marca', async () => {
+    const input = await file([day(11)]);
+    const preview = await service.preview(actor, 1, input, newSession);
+    expect(preview.operationId).toBeTruthy();
+    const operationId = preview.operationId!;
+    const { source } = database;
+    await source.query(
+      `ALTER TABLE audit_logs ADD CONSTRAINT audit_test_failure CHECK (entity_type <> 'ATTENDANCE' OR operation_id IS DISTINCT FROM '${operationId}'::uuid)`,
+    );
+    try {
+      await expect(service.confirm(actor, 1, operationId)).rejects.toThrow();
+    } finally {
+      await source.query('ALTER TABLE audit_logs DROP CONSTRAINT audit_test_failure');
+    }
+    expect(await source.getRepository(AuditLog).countBy({ operationId })).toBe(0);
+    expect(
+      await source.getRepository(AttendanceSession).countBy({ date: day(11) as unknown as Date }),
+    ).toBe(0);
+    expect(
+      await source.getRepository(BulkOperation).findOneByOrFail({ idBulkOperation: operationId }),
+    ).toMatchObject({ status: 'READY' });
+  });
   it.each(['QR', 'GEOLOCATION', 'GEOLOCATION_QR', 'MANUAL'])(
     'rechaza una selección pública de modalidad %s fuera del contrato de importación',
     async (mode) => {

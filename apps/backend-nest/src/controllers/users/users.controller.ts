@@ -171,8 +171,8 @@ export class UsersController {
 
   @Permissions('user.create')
   @Post()
-  async create(@Body() userCreateDto: UserCreateDto) {
-    return this.usersService.create(userCreateDto);
+  async create(@Body() userCreateDto: UserCreateDto, @CurrentUser() actor: JwtPayload) {
+    return this.usersService.create(userCreateDto, actor.idUser);
   }
 
   @Permissions('user.get-one-by-email')
@@ -198,25 +198,33 @@ export class UsersController {
   async assignRoles(
     @Param('idUser', ParseIntPipe) idUser: number,
     @Body() usersAssignRolesDto: UsersAssignRolesDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.usersService.assignRoles(idUser, usersAssignRolesDto.roleNames);
+    return this.usersService.assignRoles(idUser, usersAssignRolesDto.roleNames, actor.idUser);
   }
 
   @Permissions('user.delete')
   @Delete(':idUser')
-  async delete(@Param('idUser', ParseIntPipe) idUser: number) {
-    return this.usersService.delete(idUser);
+  async delete(@Param('idUser', ParseIntPipe) idUser: number, @CurrentUser() actor: JwtPayload) {
+    return this.usersService.delete(idUser, actor.idUser);
   }
 
   @Permissions('user.reactivate')
   @Patch('reactivate/:idUser')
-  async reactivate(@Param('idUser', ParseIntPipe) idUser: number) {
-    return this.usersService.reactivate(idUser);
+  async reactivate(
+    @Param('idUser', ParseIntPipe) idUser: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.usersService.reactivate(idUser, actor.idUser);
   }
 
   @Permissions('user.update')
   @Patch(':idUser')
-  async update(@Param('idUser', ParseIntPipe) idUser: number, @Body() dto: UserUpdateDto) {
-    return this.usersService.update(idUser, dto);
+  async update(
+    @Param('idUser', ParseIntPipe) idUser: number,
+    @Body() dto: UserUpdateDto,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.usersService.update(idUser, dto, actor.idUser);
   }
 }

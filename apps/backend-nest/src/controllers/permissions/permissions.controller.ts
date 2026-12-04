@@ -1,3 +1,4 @@
+import type { JwtPayload } from '@common/types/jwt-payload.type';
 import { Query } from '@nestjs/common';
 import { StatusQueryDto } from 'src/dtos/common/status-query.dto';
 import { PermissionUpdateDto } from 'src/dtos/permissions/permissions-update.dto';
@@ -41,14 +42,20 @@ export class PermissionsController {
 
   @Permissions('permission.delete')
   @Delete(':idPermission')
-  async delete(@Param('idPermission', ParseIntPipe) idPermission: number) {
-    return this.permissionsService.delete(idPermission);
+  async delete(
+    @Param('idPermission', ParseIntPipe) idPermission: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.permissionsService.delete(idPermission, actor.idUser);
   }
 
   @Permissions('permission.reactivate')
   @Patch('reactivate/:idPermission')
-  async reactivate(@Param('idPermission', ParseIntPipe) idPermission: number) {
-    return this.permissionsService.reactivate(idPermission);
+  async reactivate(
+    @Param('idPermission', ParseIntPipe) idPermission: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.permissionsService.reactivate(idPermission, actor.idUser);
   }
 
   @Permissions('permission.update')
@@ -56,7 +63,8 @@ export class PermissionsController {
   async update(
     @Param('idPermission', ParseIntPipe) idPermission: number,
     @Body() dto: PermissionUpdateDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.permissionsService.update(idPermission, dto);
+    return this.permissionsService.update(idPermission, dto, actor.idUser);
   }
 }

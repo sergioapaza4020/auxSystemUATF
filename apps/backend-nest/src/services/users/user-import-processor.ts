@@ -1,3 +1,5 @@
+import { AuditService } from '../audit/audit.service';
+import { ImportAudit } from '../audit/import-audit';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
@@ -39,6 +41,7 @@ export class UserImportProcessor {
   constructor(
     private readonly source: DataSource,
     config: ConfigService,
+    private readonly audit: AuditService = new AuditService(),
   ) {
     this.settings = userImportSettings({
       BULK_USER_IMPORT_BATCH_SIZE: config.get<string>('BULK_USER_IMPORT_BATCH_SIZE'),
@@ -79,7 +82,7 @@ export class UserImportProcessor {
         .take(this.settings.batchSize)
         .getMany();
       if (!batch.length) {
-        await this.finish(id);
+        await this.finish(id, operation.createdBy.idUser);
         return;
       }
       const candidates = await Promise.all(batch.map((row) => this.validateRow(row, roleName)));
@@ -204,8 +207,18 @@ export class UserImportProcessor {
       const operation = await operations
         .createQueryBuilder('operation')
         .where('operation.idBulkOperation = :id', { id })
+        .andWhere('operation.created_by = :ownerId AND operation.type = :type', {
+          ownerId,
+          type: BulkOperationType.USER_IMPORT,
+        })
         .setLock('pessimistic_write')
         .getOne();
+      if (operation && [Status.COMPLETED, Status.COMPLETED_WITH_ERRORS].includes(operation.status))
+        return {
+          processed: operation.processedRows,
+          failed: operation.failedRows,
+          total: operation.totalRows,
+        };
       if (!operation || operation.status !== Status.IMPORTING)
         throw new UnrecoverableError('Operation cannot accept a batch');
       const activeRole = await manager.getRepository(Role).findOne({
@@ -226,6 +239,9 @@ export class UserImportProcessor {
         .getMany();
       const pendingIds = new Set(pending.map((row) => row.idBulkOperationRow));
       const current = candidates.filter((item) => pendingIds.has(item.row.idBulkOperationRow));
+      const firstRow = current.length
+        ? Math.min(...current.map((item) => item.row.rowNumber))
+        : undefined;
       this.addConflicts(current, await this.conflicts(manager, current));
       const eligible = current.filter((item) => !item.errors.length);
       const inserted = new Map<string, number>();
@@ -273,6 +289,23 @@ export class UserImportProcessor {
             .of([...inserted.values()])
             .add(roleId);
       }
+      const audit = new ImportAudit(
+        this.audit,
+        manager,
+        id,
+        ownerId,
+        BulkOperationType.USER_IMPORT,
+      );
+      await audit.record(
+        [...inserted.values()].map((idUser) => ({
+          entityType: 'USER',
+          entityId: idUser,
+          action: 'CREATE',
+          before: null,
+          after: { isActive: true, roleIds: [roleId] },
+        })),
+        firstRow,
+      );
       // Unique constraints also protect against another writer committing after revalidation.
       const missed = eligible.filter((item) => !inserted.has(item.data.username));
       this.addConflicts(missed, await this.conflicts(manager, missed));
@@ -290,8 +323,16 @@ export class UserImportProcessor {
           current.map((item) => item.row),
           { reload: false, chunk: this.settings.batchSize },
         );
+      const previousProcessed = operation.processedRows;
+      const previousFailed = operation.failedRows;
       await this.recount(manager, operation);
       await operations.save(operation);
+      if (firstRow !== undefined)
+        await audit.batch(
+          firstRow,
+          operation.processedRows - previousProcessed,
+          operation.failedRows - previousFailed,
+        );
       return {
         processed: operation.processedRows,
         failed: operation.failedRows,
@@ -316,12 +357,16 @@ export class UserImportProcessor {
     });
   }
 
-  private async finish(id: string) {
+  private async finish(id: string, ownerId: number) {
     await this.source.transaction(async (manager) => {
       const repo = manager.getRepository(BulkOperation);
       const operation = await repo
         .createQueryBuilder('operation')
         .where('operation.idBulkOperation = :id', { id })
+        .andWhere('operation.created_by = :ownerId AND operation.type = :type', {
+          ownerId,
+          type: BulkOperationType.USER_IMPORT,
+        })
         .setLock('pessimistic_write')
         .getOne();
       if (!operation || [Status.COMPLETED, Status.COMPLETED_WITH_ERRORS].includes(operation.status))
@@ -334,15 +379,39 @@ export class UserImportProcessor {
       operation.status = operation.failedRows ? Status.COMPLETED_WITH_ERRORS : Status.COMPLETED;
       operation.completedAt = new Date();
       await repo.save(operation);
+      await new ImportAudit(this.audit, manager, id, ownerId, BulkOperationType.USER_IMPORT).finish(
+        operation,
+      );
     });
   }
 
   async markFailed(id: string) {
-    await this.source
-      .getRepository(BulkOperation)
-      .update(
-        { idBulkOperation: id, type: BulkOperationType.USER_IMPORT, status: Status.IMPORTING },
-        { status: Status.FAILED, completedAt: new Date() },
-      );
+    await this.source.transaction(async (manager) => {
+      const repo = manager.getRepository(BulkOperation);
+      const operation = await repo.findOne({
+        where: {
+          idBulkOperation: id,
+          type: BulkOperationType.USER_IMPORT,
+          status: Status.IMPORTING,
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!operation) return;
+      const durable = await repo.findOneOrFail({
+        where: { idBulkOperation: id },
+        relations: { createdBy: true },
+      });
+      await this.recount(manager, operation);
+      operation.status = Status.FAILED;
+      operation.completedAt = new Date();
+      await repo.save(operation);
+      await new ImportAudit(
+        this.audit,
+        manager,
+        id,
+        durable.createdBy.idUser,
+        BulkOperationType.USER_IMPORT,
+      ).finish(operation);
+    });
   }
 }

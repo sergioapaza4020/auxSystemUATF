@@ -1,8 +1,7 @@
 import { isAttendanceCriterion } from '@repo/grade-calculations';
-import { Box, Checkbox, InputAdornment, LinearProgress, Stack, TextField, Typography } from '@mui/material';
+import { Box, Checkbox, InputAdornment, LinearProgress, Skeleton, Stack, TextField, Typography } from '@mui/material';
 
 import { dataTableGridRowSx, tableToolbarSx } from '@/components/table';
-import { PageLoading } from '@/components/feedback/PageLoading';
 
 import { parsePermissionPercentage, permissionWeightToPercentage } from '@/utils/attendance-permission';
 
@@ -41,7 +40,13 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
   const totalIsValid = totalPercentage === 100;
 
   if (loading) {
-    return <PageLoading minHeight={180} />;
+    return (
+      <Stack spacing={2} role='status' aria-label='Cargando ítems de calificación'>
+        {[1, 2, 3].map((row) => (
+          <Skeleton key={row} variant='rounded' height={48} aria-hidden />
+        ))}
+      </Stack>
+    );
   }
 
   return (

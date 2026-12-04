@@ -1,6 +1,7 @@
 import type * as React from 'react';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Button } from '@mui/material';
 
 import { hookHarness, elements } from '@/test-utils/hook-harness';
 import { instance } from '@/api/config/config';
@@ -60,6 +61,12 @@ describe.each([false, true])('Role dialog (editing=%s)', (editing) => {
     const names = [...selector().selectedPermissionNames, 'attendance.session.create', 'attendance.save'];
 
     selector().onChange(names);
+
+    const save = elements<React.ComponentProps<typeof Button>>(h.render(), Button).find(
+      ({ props }) => props.type === 'submit',
+    );
+
+    expect(save?.props).toMatchObject({ color: 'primary', variant: 'contained', form: 'role-form' });
     const submit = elements<React.ComponentProps<typeof Form>>(h.render(), Form)[0].props.onSubmit;
 
     await submit?.({ preventDefault: vi.fn() } as unknown as React.FormEvent<HTMLFormElement>);

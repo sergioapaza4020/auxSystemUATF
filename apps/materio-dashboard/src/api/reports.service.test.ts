@@ -48,6 +48,28 @@ describe('presentation document downloads', () => {
     await expect(downloadPresentationDocument(1, 'carta', expected)).rejects.toThrow('documento Word válido');
   });
 
+  it.each(['rotulado', 'carta', 'dsa', 'final'] as const)(
+    'accepts a valid DOCX for %s with a parameterized media type',
+    async (type) => {
+      const link = { href: '', download: '', click: vi.fn(), remove: vi.fn() };
+
+      vi.useFakeTimers();
+      vi.stubGlobal('document', { createElement: () => link, body: { appendChild: vi.fn() } });
+      vi.stubGlobal('window', { setTimeout });
+      get.mockResolvedValue({
+        data: new Blob([new Uint8Array([80, 75, 3, 4])]),
+        headers: {
+          'content-type': `${mime}; charset=binary`,
+          'content-disposition': 'attachment; filename="Informe.docx"',
+        },
+      });
+      await downloadPresentationDocument(1, type, expected);
+      expect(link.download).toBe('Informe.docx');
+      expect(link.click).toHaveBeenCalledOnce();
+      vi.runAllTimers();
+    },
+  );
+
   it.each([403, 409, 422])('reports errors from a binary request with status %i', async (status) => {
     get.mockRejectedValue({
       isAxiosError: true,
@@ -78,6 +100,26 @@ describe('presentation document downloads', () => {
     await expect(downloadPresentationDocument(1, 'final', expected)).rejects.toThrow(
       'volumen de datos del informe excede el límite',
     );
+  });
+
+  it('preserves the public generation reason for a 422 JSON error without issues', async () => {
+    const create = vi.spyOn(URL, 'createObjectURL');
+
+    get.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: new Blob([
+          JSON.stringify({
+            code: 'REPORT_DOCUMENT_INVALID',
+            message: 'El volumen de datos del informe excede el límite de generación.',
+          }),
+        ]),
+      },
+    });
+
+    await expect(downloadPresentationDocument(1, 'final', expected)).rejects.toThrow('volumen de datos');
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('identifies the Word complexity guard without exposing implementation details', async () => {

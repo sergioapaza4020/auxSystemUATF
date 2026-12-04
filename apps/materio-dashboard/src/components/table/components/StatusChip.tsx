@@ -1,20 +1,23 @@
 import { Box, Chip, Stack, Typography } from '@mui/material';
 
 interface StatusChipProps {
-  active: boolean;
+  active?: boolean | null;
 }
 
 export function StatusChip({ active }: StatusChipProps) {
-  const label = active ? 'Activo' : 'Inactivo';
+  const known = active === true || active === false;
+  const label = known ? (active ? 'Activo' : 'Inactivo') : 'Desconocido';
+  const color = known ? (active ? 'success' : 'error') : 'default';
 
   return (
     <Chip
       size='small'
-      color={active ? 'success' : 'error'}
+      color={color}
       label={
         <Stack component='span' direction='row' alignItems='center' spacing={0.75}>
           <Box
             component='span'
+            aria-hidden='true'
             sx={{
               width: 6,
               height: 6,
@@ -40,9 +43,9 @@ export function StatusChip({ active }: StatusChipProps) {
       sx={{
         height: 28,
 
-        bgcolor: active ? 'success.lighterOpacity' : 'error.lighterOpacity',
+        bgcolor: known ? `${color}.lighterOpacity` : 'action.selected',
 
-        color: active ? 'success.main' : 'error.main',
+        color: known ? `${color}.main` : 'text.secondary',
 
         '& .MuiChip-label': {
           display: 'flex',

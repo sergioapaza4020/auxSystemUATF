@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import { Alert, Box, Stack } from '@mui/material';
 
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import SectionNavigation from '@/components/SectionNavigation';
 import type { IEnrollment } from '@/interfaces/enrollments/enrollment.interface';
 import type { IGrade } from '@/interfaces/grades/grade.interface';
@@ -40,11 +41,13 @@ export function StudentEnrollmentView({
   grades,
   loading,
   gradesFeedback,
+  tourBlocked,
 }: {
   enrollment: IEnrollment;
   grades: IGrade[];
   loading: boolean;
   gradesFeedback?: ReactNode;
+  tourBlocked?: boolean;
 }) {
   const scheme = enrollment.course.gradeScheme;
   const [attendanceRevision, setAttendanceRevision] = useState(0);
@@ -58,8 +61,14 @@ export function StudentEnrollmentView({
 
   return (
     <Stack spacing={3}>
-      <EnrollmentHeader enrollment={enrollment} />
-      <SectionNavigation label='Secciones de la matrícula' items={sections} scrollable />
+      {!loading && !tourBlocked && <TourLauncher key={enrollment.idEnrollment} id='student-course' />}
+      <EnrollmentHeader enrollment={enrollment} tourTarget='student-course-heading' />
+      <SectionNavigation
+        label='Secciones de la matrícula'
+        items={sections}
+        responsive
+        tourTarget='student-course-navigation'
+      />
       <Box component='section' id={sectionIds.attendance} aria-label='Registro de asistencia' tabIndex={-1}>
         <StudentAttendanceCheckIn enrollment={enrollment} onAcademicRefresh={refreshAttendance} />
       </Box>

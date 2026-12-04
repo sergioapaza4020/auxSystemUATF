@@ -33,8 +33,8 @@ export class EnrollmentsController {
 
   @Permissions('enrollment.create')
   @Post()
-  async create(@Body() dto: EnrollmentCreateDto) {
-    return this.enrollmentsService.create(dto);
+  async create(@Body() dto: EnrollmentCreateDto, @CurrentUser() actor: JwtPayload) {
+    return this.enrollmentsService.create(dto, actor.idUser);
   }
 
   @Permissions('enrollment.get-my-enrollments')
@@ -120,19 +120,26 @@ export class EnrollmentsController {
   async update(
     @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
     @Body() dto: EnrollmentUpdateDto,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.enrollmentsService.update(idEnrollment, dto);
+    return this.enrollmentsService.update(idEnrollment, dto, actor.idUser);
   }
 
   @Permissions('enrollment.delete')
   @Delete(':idEnrollment')
-  async delete(@Param('idEnrollment', ParseIntPipe) idEnrollment: number) {
-    return this.enrollmentsService.delete(idEnrollment);
+  async delete(
+    @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.enrollmentsService.delete(idEnrollment, actor.idUser);
   }
 
   @Permissions('enrollment.reactivate')
   @Patch('reactivate/:idEnrollment')
-  async reactivate(@Param('idEnrollment', ParseIntPipe) idEnrollment: number) {
-    return this.enrollmentsService.reactivate(idEnrollment);
+  async reactivate(
+    @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return this.enrollmentsService.reactivate(idEnrollment, actor.idUser);
   }
 }

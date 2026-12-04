@@ -1,3 +1,4 @@
+import { AuditModule } from '../audit/audit.module';
 import { BulkOperationsModule } from '../bulk-operations/bulk-operations.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -12,6 +13,7 @@ import { EnrollmentImportController } from 'src/controllers/enrollments/enrollme
 
 @Module({
   imports: [
+    AuditModule,
     BulkOperationsModule,
     TypeOrmModule.forFeature([Enrollment]),
     UsersModule,

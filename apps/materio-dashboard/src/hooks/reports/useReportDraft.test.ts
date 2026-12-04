@@ -125,6 +125,83 @@ describe('report draft saving', () => {
     vi.unstubAllGlobals();
   });
 
+  it('blocks further saves and downloads if the review GET rejects the confirmed context', async () => {
+    const next = { ...saved, version: 2, data: { fields: { planningNotes: 'Actualizado' }, classes: {} } };
+
+    vi.mocked(saveReportDraft).mockResolvedValueOnce(next);
+    vi.mocked(getReportWorkspace).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 409, data: { code: 'REPORT_CONTEXT_CHANGED' } },
+    });
+    const hook = hookHarness(() => useReportDraft({ ...initial, draft: saved }));
+
+    hook.render().setData(next.data);
+    await expect(hook.render().save()).resolves.toBe(false);
+    expect(hook.render()).toMatchObject({ status: 'conflict', draft: next });
+    expect(hook.render().error).toContain('asignación');
+    await expect(hook.render().confirmSaved()).resolves.toBeNull();
+    hook.unmount();
+  });
+
+  it('displays confirmed values on an existing draft while retaining a later edit', async () => {
+    const request = deferred<ReportDraft>();
+
+    const updated = {
+      ...saved,
+      version: 2,
+      data: { fields: { planningNotes: 'A', teacherName: 'Docente' }, classes: {} },
+    };
+
+    vi.mocked(saveReportDraft).mockReturnValueOnce(request.promise);
+    vi.mocked(getReportWorkspace).mockResolvedValueOnce({ ...initial, draft: updated });
+    const hook = hookHarness(() => useReportDraft({ ...initial, draft: saved }));
+
+    hook.render().setData({ fields: { planningNotes: 'A', teacherName: ' Docente ' }, classes: {} });
+    const saving = hook.render().save();
+
+    hook.render().setData((current) => ({ ...current, fields: { ...current.fields, planningNotes: 'B' } }));
+    request.resolve(updated);
+    await expect(saving).resolves.toBe(true);
+    expect(hook.render().data.fields).toEqual({ planningNotes: 'B', teacherName: 'Docente' });
+    expect(hook.render().dirty).toBe(true);
+
+    const next = {
+      ...updated,
+      version: 3,
+      data: { fields: { planningNotes: 'B', teacherName: 'Docente' }, classes: {} },
+    };
+
+    vi.mocked(saveReportDraft).mockResolvedValueOnce(next);
+    vi.mocked(getReportWorkspace).mockResolvedValueOnce({ ...initial, draft: next });
+    await expect(hook.render().save()).resolves.toBe(true);
+    expect(saveReportDraft).toHaveBeenLastCalledWith(1, {
+      contextKey: initial.academic.context.contextKey,
+      version: 2,
+      fields: { planningNotes: 'B' },
+      classes: [],
+    });
+    expect(hook.render().dirty).toBe(false);
+    hook.unmount();
+  });
+
+  it('keeps the edit and displays the validation errors returned for a rejected update', async () => {
+    vi.mocked(saveReportDraft).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 400, data: { message: ['Revisa la fecha.', 'Revisa las clases planificadas.'] } },
+    });
+    const hook = hookHarness(() => useReportDraft({ ...initial, draft: saved }));
+
+    hook.render().setData({ fields: { plannedClasses: 10001 }, classes: {} });
+    await expect(hook.render().save()).resolves.toBe(false);
+    expect(hook.render()).toMatchObject({
+      dirty: true,
+      status: 'error',
+      error: 'Revisa la fecha. Revisa las clases planificadas.',
+      draft: saved,
+    });
+    hook.unmount();
+  });
+
   it('debounces and keeps edits made during a save for the next version', async () => {
     const first = deferred<ReportDraft>();
     const second = { ...saved, version: 2, data: { fields: { planningNotes: 'B' }, classes: {} } };

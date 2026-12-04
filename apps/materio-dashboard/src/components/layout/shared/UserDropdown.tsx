@@ -104,6 +104,7 @@ const UserDropdown = () => {
       {/* Trigger */}
       <Box
         ref={anchorRef}
+        data-tour='home-profile'
         onClick={handleDropdownOpen}
         role='button'
         tabIndex={0}

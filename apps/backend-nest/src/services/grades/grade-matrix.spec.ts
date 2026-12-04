@@ -84,9 +84,21 @@ function fixture(studentCount = 2) {
   })) as Enrollment[];
   const stored = new Map<
     string,
-    { id_grade: number; id_enrollment: number; id_activity: number; score: string }
+    {
+      id_grade: number;
+      id_enrollment: number;
+      id_activity: number;
+      id_grade_scheme_detail: number;
+      score: string;
+    }
   >();
-  stored.set('100:21', { id_grade: 7, id_enrollment: 100, id_activity: 21, score: '80' });
+  stored.set('100:21', {
+    id_grade: 7,
+    id_enrollment: 100,
+    id_activity: 21,
+    id_grade_scheme_detail: 10,
+    score: '80',
+  });
   let submitted: {
     enrollment: { idEnrollment: number };
     activity: { idActivity: number };
@@ -123,6 +135,7 @@ function fixture(studentCount = 2) {
     into: jest.fn().mockReturnThis(),
     values: jest.fn().mockReturnThis(),
     onConflict: jest.fn().mockReturnThis(),
+    setParameter: jest.fn().mockReturnThis(),
     returning: jest.fn().mockReturnThis(),
     execute: jest.fn(() =>
       Promise.resolve({
@@ -132,6 +145,7 @@ function fixture(studentCount = 2) {
             id_grade: stored.get(key)?.id_grade ?? 1000 + stored.size,
             id_enrollment: input.enrollment.idEnrollment,
             id_activity: input.activity.idActivity,
+            id_grade_scheme_detail: 10,
             score: String(input.score),
           };
           stored.set(key, row);
@@ -162,12 +176,23 @@ function fixture(studentCount = 2) {
   };
   const repositories = new Map<unknown, unknown>([
     [GradeScheme, schemeRepository],
+    [GradeSchemeDetail, { findOne: jest.fn().mockResolvedValue(details[0]) }],
     [Activity, activityRepository],
     [Enrollment, studentsRepository],
     [Grade, gradeRepository],
   ]);
   const manager = {
     getRepository: jest.fn((entity: unknown) => repositories.get(entity)),
+    query: jest.fn((sql: string, [enrollments, activities, scores]: number[][]) =>
+      Promise.resolve(
+        sql.includes('FOR UPDATE')
+          ? enrollments.flatMap((id, i) => {
+              const row = stored.get(`${id}:${activities[i]}`);
+              return row ? [{ ...row, unchanged: Number(row.score) === scores[i] }] : [];
+            })
+          : [],
+      ),
+    ),
     transaction: jest.fn<Promise<unknown>, [(m: EntityManager) => Promise<unknown>]>(),
   };
   manager.transaction.mockImplementation((work) => work(manager as unknown as EntityManager));
@@ -175,14 +200,12 @@ function fixture(studentCount = 2) {
     getAssistantEnrollment: jest.fn().mockResolvedValue(assistant),
     getManagedEnrollment: jest.fn().mockResolvedValue(students[0]),
   };
+  const audit = { record: jest.fn(), recordMany: jest.fn() };
   const service = new GradesService(
     { ...gradeRepository, manager } as unknown as Repository<Grade>,
     studentsRepository as unknown as Repository<Enrollment>,
-    {
-      findOne: jest.fn().mockResolvedValue(details[0]),
-    } as unknown as Repository<GradeSchemeDetail>,
-    activityRepository as unknown as Repository<Activity>,
     enrollments as unknown as EnrollmentsService,
+    audit,
   );
   return {
     service,
@@ -200,6 +223,7 @@ function fixture(studentCount = 2) {
     studentsRepository,
     schemeRepository,
     gradeRepository,
+    audit,
   };
 }
 
@@ -304,7 +328,7 @@ describe('Atomic bulk activity grades', () => {
     expect(f.manager.transaction).toHaveBeenCalledTimes(1);
     expect(f.query.execute).toHaveBeenCalledTimes(1);
     expect(f.query.returning).toHaveBeenCalledWith(
-      '"id_grade", "id_enrollment", "id_activity", "score"',
+      '"id_grade", "id_enrollment", "id_activity", "id_grade_scheme_detail", "score"',
     );
     expect(f.query.onConflict).toHaveBeenCalledWith(
       expect.stringContaining('DO UPDATE SET "score"'),
@@ -333,6 +357,15 @@ describe('Atomic bulk activity grades', () => {
         expect.objectContaining({ gradeSchemeDetail: { idGradeSchemeDetail: 10 } }),
       ]),
     );
+  });
+  it('returns equivalent notes without upsert or evidence', async () => {
+    const f = fixture();
+    const response = await f.service.saveBulk(user, 1, {
+      grades: [{ enrollmentId: 100, activityId: 21, score: 80 }],
+    });
+    expect(response.grades).toEqual([{ idGrade: 7, enrollmentId: 100, activityId: 21, score: 80 }]);
+    expect(f.query.execute).not.toHaveBeenCalled();
+    expect(f.audit.recordMany).toHaveBeenCalledWith(f.manager, []);
   });
   it.each([0, 100])('accepts the boundary score %s', async (score) => {
     const f = fixture();
@@ -424,11 +457,62 @@ describe('Atomic bulk activity grades', () => {
     const f = fixture();
     f.query.execute.mockRejectedValueOnce(new Error('storage unavailable'));
     await expect(
-      f.service.saveBulk(user, 1, { grades: [{ enrollmentId: 100, activityId: 21, score: 80 }] }),
+      f.service.saveBulk(user, 1, { grades: [{ enrollmentId: 100, activityId: 21, score: 81 }] }),
     ).rejects.toThrow('storage unavailable');
+  });
+  it('audits a mixed lot with only one call and one correlation', async () => {
+    const f = fixture();
+    await f.service.saveBulk(user, 1, {
+      grades: [
+        { enrollmentId: 100, activityId: 21, score: 85 },
+        { enrollmentId: 101, activityId: 21, score: 0 },
+      ],
+    });
+    const calls = f.audit.recordMany.mock.calls as [
+      EntityManager,
+      { correlationId: string; idempotencyKey: string }[],
+    ][];
+    expect(calls).toHaveLength(1);
+    const [manager, events] = calls[0];
+    expect(manager).toBe(f.manager);
+    expect(events).toMatchObject([
+      {
+        action: 'UPDATE',
+        actor: { type: 'USER', id: 4 },
+        before: { score: '80' },
+        after: { score: '85' },
+      },
+      {
+        action: 'CREATE',
+        before: null,
+        after: { score: '0' },
+        context: { enrollmentId: 101, courseId: 3, semesterId: 5 },
+      },
+    ]);
+    expect(events[0].correlationId).toBe(events[1].correlationId);
+    expect(events[0].idempotencyKey).not.toBe(events[1].idempotencyKey);
   });
   it('shares the same rules with individual grade creation', async () => {
     const f = fixture();
+    const snapshot = {
+      ...f.query,
+      innerJoin: jest.fn().mockReturnThis(),
+      leftJoin: jest.fn().mockReturnThis(),
+      select: jest.fn().mockReturnThis(),
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getRawOne: jest.fn().mockResolvedValue({
+        score: '85.00',
+        enrollmentId: 100,
+        activityId: 21,
+        criterionId: 10,
+        courseId: 2,
+        group: 0,
+        semesterId: 3,
+        assistantEnrollmentId: 1,
+      }),
+    };
+    f.gradeRepository.createQueryBuilder.mockReturnValueOnce(snapshot);
     await f.service.create(4, {
       enrollmentId: 100,
       gradeSchemeDetailId: 10,
@@ -436,6 +520,17 @@ describe('Atomic bulk activity grades', () => {
       score: 85,
     });
     expect(f.gradeRepository.save).toHaveBeenCalledTimes(1);
+    expect(f.audit.record).toHaveBeenCalledWith(
+      f.manager,
+      expect.objectContaining({
+        actor: { type: 'USER', id: 4 },
+        action: 'CREATE',
+        before: null,
+        after: { score: '85.00', enrollmentId: 100, activityId: 21, criterionId: 10 },
+        context: { courseId: 2, group: 0, semesterId: 3, enrollmentId: 100 },
+        metadata: { assistantEnrollmentId: 1 },
+      }),
+    );
     expect(() => assertGradeSchemeAccess(99, f.students[0], f.details[0])).toThrow(
       ForbiddenException,
     );
@@ -446,6 +541,16 @@ describe('Atomic bulk activity grades', () => {
     expect(() =>
       assertGradeActivity({ ...f.activities[0], isActive: false }, f.details[0]),
     ).toThrow();
+  });
+  it('does not write evidence when individual creation is rejected or its save fails', async () => {
+    const f = fixture();
+    const input = { enrollmentId: 100, gradeSchemeDetailId: 10, activityId: 21, score: 0 };
+    await expect(f.service.create(4, { ...input, score: -1 })).rejects.toThrow(BadRequestException);
+    f.gradeRepository.findOne.mockResolvedValueOnce({ idGrade: 1 });
+    await expect(f.service.create(4, input)).rejects.toMatchObject({ status: 409 });
+    f.gradeRepository.save.mockRejectedValueOnce(new Error('write failed'));
+    await expect(f.service.create(4, input)).rejects.toThrow('write failed');
+    expect(f.audit.record).not.toHaveBeenCalled();
   });
   it('adds a reversible partial unique index without deleting existing data', async () => {
     const runner = { query: jest.fn().mockResolvedValue(undefined) };

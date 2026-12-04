@@ -78,6 +78,13 @@ export function useReportDraft(initial: ReportWorkspace) {
     setStatus((current) => (current === 'error' ? 'idle' : current));
   }
 
+  function markConflict(message: string) {
+    conflict.current = true;
+    setStatus('conflict');
+    setError(message);
+    setRefreshError(false);
+  }
+
   async function refresh(saved: ReportDraft) {
     const request = ++reviewRequest.current;
 
@@ -87,17 +94,21 @@ export function useReportDraft(initial: ReportWorkspace) {
       if (request !== reviewRequest.current) return;
 
       if (fresh.academic.context.contextKey !== contextKey || fresh.draft?.version !== saved.version) {
-        conflict.current = true;
-        setStatus('conflict');
-        setError('El contexto o el borrador cambió. Recarga el informe antes de continuar.');
+        markConflict('El contexto o el borrador cambió. Recarga el informe antes de continuar.');
 
         return;
       }
 
       setWorkspace(fresh);
       setRefreshError(false);
-    } catch {
-      if (request === reviewRequest.current) setRefreshError(true);
+    } catch (failure) {
+      if (request !== reviewRequest.current) return;
+
+      if (isAxiosError<{ code?: string }>(failure) && failure.response?.status === 409) {
+        markConflict('La asignación o el borrador cambió al actualizar la revisión. Recarga el informe.');
+      } else {
+        setRefreshError(true);
+      }
     }
   }
 
@@ -126,8 +137,18 @@ export function useReportDraft(initial: ReportWorkspace) {
       try {
         const saved = await saveReportDraft(enrollmentId, { ...updates, contextKey, version: revision.current });
 
-        // Edits during a request are still compared with the exact snapshot sent.
-        baseline.current = snapshot;
+        // Reapply only edits made after the snapshot over the server's confirmed data.
+        const pending = reportChanges(snapshot, latest.current);
+        const classes = { ...saved.data.classes };
+
+        for (const { sessionId, changes } of pending.classes) {
+          if (changes === null) delete classes[sessionId];
+          else classes[sessionId] = { ...classes[sessionId], ...changes };
+        }
+
+        baseline.current = saved.data;
+        latest.current = { fields: { ...saved.data.fields, ...pending.fields }, classes };
+        setLocalData(latest.current);
         revision.current = saved.version;
         setDraft(saved);
         await refresh(saved);
@@ -142,18 +163,18 @@ export function useReportDraft(initial: ReportWorkspace) {
         const message = response?.data?.message;
 
         if (response?.status === 409) {
-          conflict.current = true;
-          setStatus('conflict');
-          setError(
-            response.data.code === 'REPORT_SESSION_UNAVAILABLE'
+          markConflict(
+            response.data?.code === 'REPORT_SESSION_UNAVAILABLE'
               ? 'Una sesión dejó de estar disponible. Recarga el informe para revisar los cambios.'
               : 'El contexto o el borrador cambió. Recarga el informe antes de continuar.',
           );
         } else {
           setStatus('error');
+          const validation = Array.isArray(message) ? message.join(' ') : message;
+
           setError(
-            response?.status === 400 && typeof message === 'string'
-              ? message
+            response?.status === 400 && validation
+              ? validation
               : 'No se pudo guardar el borrador. Los cambios siguen en esta página. Intenta de nuevo.',
           );
         }

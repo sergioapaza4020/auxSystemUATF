@@ -18,6 +18,7 @@ const NavToggle = () => {
     <Tooltip title='Menú'>
       <IconButton
         aria-label='Abrir o cerrar menú'
+        data-tour='home-menu-toggle'
         onClick={handleClick}
         sx={{
           width: 40,

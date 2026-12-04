@@ -155,6 +155,7 @@ export function StudentGradesView({
         <Card
           component='section'
           id={sectionIds?.performance}
+          data-tour-pending={sectionIds && isLoading && !gradesFeedback ? '' : undefined}
           tabIndex={sectionIds ? -1 : undefined}
           aria-label='Mi rendimiento académico'
           sx={academicSurfaceStyles}
@@ -229,6 +230,7 @@ export function StudentGradesView({
       </Box>
       <Typography
         id={sectionIds?.grades}
+        data-tour={sectionIds && !isLoading && !gradesFeedback && details.length ? 'student-course-grades' : undefined}
         tabIndex={sectionIds ? -1 : undefined}
         variant='h5'
         variantMapping={sectionIds ? { h5: 'h2' } : undefined}

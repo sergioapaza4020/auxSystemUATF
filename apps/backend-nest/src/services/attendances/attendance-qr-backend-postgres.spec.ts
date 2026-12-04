@@ -1,3 +1,4 @@
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
 import { Server } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DataSource } from 'typeorm';
@@ -310,6 +311,19 @@ describePostgres('QR backend with signed JWT and verified disposable PostgreSQL'
       accuracy: null,
       distanceMeters: null,
     });
+    const evidence = await source.getRepository(AuditLog).findOneByOrFail({
+      entityType: 'ATTENDANCE',
+      entityId: String(record.idAttendance),
+    });
+    expect(evidence).toMatchObject({
+      actorId: 2,
+      enrollmentId: 2,
+      attendanceSessionId: id,
+      action: 'CREATE',
+      before: null,
+      after: { status: 'PRESENT', method: 'QR', observationDigest: null },
+    });
+    expect(JSON.stringify(evidence)).not.toContain(token);
     await request(app.getHttpServer())
       .patch(path(id, 'close'))
       .auth(assistantAuth(), { type: 'bearer' })
@@ -671,6 +685,23 @@ describePostgres('QR backend with signed JWT and verified disposable PostgreSQL'
       totalSessions: 1,
       absentSessions: 1,
     });
+    expect(
+      await source
+        .getRepository(AuditLog)
+        .countBy({ attendanceSessionId: id, entityType: 'ATTENDANCE', enrollmentId: 3 }),
+    ).toBe(0);
+    const transitions = await source.getRepository(AuditLog).findBy({
+      attendanceSessionId: id,
+      entityType: 'ATTENDANCE_SESSION',
+    });
+    expect(
+      transitions.some(
+        (event) =>
+          event.action === 'UPDATE' &&
+          event.before?.state === 'OPEN' &&
+          event.after?.state === 'CLOSED',
+      ),
+    ).toBe(true);
     await api.saveAttendances(1, id, {
       attendances: [
         { enrollmentId: 3, status: Status.EXCUSED, observation: 'Authorized exception' },

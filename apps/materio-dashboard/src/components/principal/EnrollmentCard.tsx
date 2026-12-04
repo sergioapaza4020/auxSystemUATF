@@ -1,8 +1,5 @@
 'use client';
 
-// Next Imports
-import { useRouter } from 'next/navigation';
-
 // MUI Imports
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
@@ -13,6 +10,8 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
+import Link from '@/components/Link';
+
 // Type Imports
 import type { IMyEnrollment } from '@/interfaces/enrollments/enrollment.interface';
 
@@ -21,19 +20,15 @@ import { UserRole } from '@/enums/userRole';
 
 interface EnrollmentCardProps {
   enrollment: IMyEnrollment;
+  tourTarget?: string;
 }
 
-export function EnrollmentCard({ enrollment }: EnrollmentCardProps) {
-  const router = useRouter();
-
+export function EnrollmentCard({ enrollment, tourTarget }: EnrollmentCardProps) {
   const isAssistant = enrollment.role === UserRole.ASSISTANT;
-
-  const handleClick = () => {
-    router.push(`/dashboard/enrollments/${enrollment.idEnrollment}`);
-  };
 
   return (
     <Card
+      data-tour={tourTarget}
       variant='outlined'
       sx={{
         height: '100%',
@@ -63,7 +58,8 @@ export function EnrollmentCard({ enrollment }: EnrollmentCardProps) {
       }}
     >
       <CardActionArea
-        onClick={handleClick}
+        component={Link}
+        href={`/dashboard/enrollments/${enrollment.idEnrollment}`}
         sx={{
           height: '100%',
 

@@ -1,8 +1,8 @@
 import type { IGrade } from '@/interfaces/grades/grade.interface';
 import { instance } from './config/config';
 
-export const getGradesByEnrollment = async (idEnrollment: number): Promise<IGrade[]> => {
-  const response = await instance.get(`/grades/enrollment/${idEnrollment}`);
+export const getGradesByEnrollment = async (idEnrollment: number, signal?: AbortSignal): Promise<IGrade[]> => {
+  const response = await instance.get(`/grades/enrollment/${idEnrollment}`, { signal });
 
   return response.data.data;
 };

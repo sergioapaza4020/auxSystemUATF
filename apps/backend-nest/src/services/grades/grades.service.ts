@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { activeCriteria } from '@repo/grade-calculations';
 import { StudentRosterQueryDto } from 'src/dtos/enrollments/student-roster-query.dto';
 import { getStudentRosterPage } from '@common/utils/student-roster';
@@ -30,6 +31,17 @@ import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme
 import { Grade } from 'src/entities/grades/grades.entity';
 import { EnrollmentsService } from '../enrollments/enrollments.service';
 import { Activity } from 'src/entities/activities/activity.entity';
+import { AuditService } from '../audit/audit.service';
+import type { AuditEvent } from '../audit/audit-event';
+import { gradeAuditKey, lockGradeCells, retryGradeWrite } from './grade-write-coordination';
+
+type PersistedGradeCell = {
+  id_grade: number;
+  id_enrollment: number;
+  id_activity: number;
+  id_grade_scheme_detail: number;
+  score: string;
+};
 
 @Injectable()
 export class GradesService {
@@ -38,131 +50,157 @@ export class GradesService {
     private readonly gradeRepository: Repository<Grade>,
     @InjectRepository(Enrollment)
     private readonly enrollmentRepository: Repository<Enrollment>,
-    @InjectRepository(GradeSchemeDetail)
-    private readonly gradeSchemeDetailRepository: Repository<GradeSchemeDetail>,
-    @InjectRepository(Activity)
-    private readonly activityRepository: Repository<Activity>,
     private readonly enrollmentsService: EnrollmentsService,
+    private readonly audit: AuditService,
   ) {}
 
   async create(idUser: number, dto: CreateGradeDto) {
     assertGradeScore(dto.score);
-    const enrollment = await this.enrollmentRepository.findOne({
-      where: {
-        idEnrollment: dto.enrollmentId,
-      },
-      relations: {
-        course: {
-          gradeScheme: true,
-        },
-        semester: true,
-      },
-    });
-
-    if (!enrollment) {
-      throw new NotFoundException('Matriculación no encontrada');
-    }
-
-    await this.enrollmentsService.getManagedEnrollment(idUser, dto.enrollmentId);
-
-    const detail = await this.gradeSchemeDetailRepository.findOne({
-      where: {
-        idGradeSchemeDetail: dto.gradeSchemeDetailId,
-      },
-      relations: {
-        gradeScheme: {
-          assistantEnrollment: {
-            user: true,
-            course: true,
-            semester: true,
-          },
-        },
-        gradeItem: true,
-      },
-    });
-
-    if (!detail) {
-      throw new NotFoundException('Detalle del esquema de notas no encontrado');
-    }
-
-    assertGradeSchemeAccess(idUser, enrollment, detail);
-
-    let activity: Activity | null = null;
-
-    if (dto.activityId !== undefined) {
-      activity = await this.activityRepository.findOne({
+    return this.gradeRepository.manager.transaction(async (manager) => {
+      const enrollment = await manager.getRepository(Enrollment).findOne({
         where: {
-          idActivity: dto.activityId,
-          isActive: true,
+          idEnrollment: dto.enrollmentId,
         },
         relations: {
-          gradeSchemeDetail: {
+          course: {
             gradeScheme: true,
           },
+          semester: true,
         },
       });
 
-      assertGradeActivity(activity, detail);
-    }
-
-    let existing: Grade | null = null;
-
-    if (activity) {
-      existing = await this.gradeRepository.findOne({
-        where: {
-          enrollment: {
-            idEnrollment: enrollment.idEnrollment,
-          },
-          activity: {
-            idActivity: activity.idActivity,
-          },
-        },
-      });
-    } else {
-      existing = await this.gradeRepository
-        .createQueryBuilder('grade')
-        .leftJoin('grade.enrollment', 'enrollment')
-        .leftJoin('grade.gradeSchemeDetail', 'gradeSchemeDetail')
-        .where('enrollment.id_enrollment = :idEnrollment', {
-          idEnrollment: enrollment.idEnrollment,
-        })
-        .andWhere('gradeSchemeDetail.id_grade_scheme_detail = :idGradeSchemeDetail', {
-          idGradeSchemeDetail: detail.idGradeSchemeDetail,
-        })
-        .andWhere('grade.id_activity IS NULL')
-        .getOne();
-    }
-
-    if (existing) {
-      throw new ConflictException(
-        activity
-          ? 'Ya existe una nota para esta actividad'
-          : 'Ya existe una nota para este componente',
-      );
-    }
-
-    const grade = this.gradeRepository.create({
-      enrollment,
-      gradeSchemeDetail: detail,
-      activity,
-      score: dto.score,
-    });
-
-    try {
-      return await this.gradeRepository.save(grade);
-    } catch (error) {
-      const databaseError =
-        error instanceof QueryFailedError
-          ? (error.driverError as { code?: string; constraint?: string })
-          : null;
-      if (
-        databaseError?.code === '23505' &&
-        databaseError.constraint === 'UQ_grade_enrollment_activity'
-      ) {
-        throw new ConflictException('Ya existe una nota para esta actividad');
+      if (!enrollment) {
+        throw new NotFoundException('Matriculación no encontrada');
       }
-      throw error;
-    }
+
+      await this.enrollmentsService.getManagedEnrollment(idUser, dto.enrollmentId, true, manager);
+
+      const detail = await manager.getRepository(GradeSchemeDetail).findOne({
+        lock: { mode: 'pessimistic_read', tables: ['grade_scheme_details'] },
+        where: {
+          idGradeSchemeDetail: dto.gradeSchemeDetailId,
+        },
+        relations: {
+          gradeScheme: {
+            assistantEnrollment: {
+              user: true,
+              course: true,
+              semester: true,
+            },
+          },
+          gradeItem: true,
+        },
+      });
+
+      if (!detail) {
+        throw new NotFoundException('Detalle del esquema de notas no encontrado');
+      }
+
+      assertGradeSchemeAccess(idUser, enrollment, detail);
+
+      let activity: Activity | null = null;
+
+      if (dto.activityId !== undefined) {
+        activity = await manager.getRepository(Activity).findOne({
+          lock: { mode: 'pessimistic_read', tables: ['activities'] },
+          where: {
+            idActivity: dto.activityId,
+            isActive: true,
+          },
+          relations: {
+            gradeSchemeDetail: {
+              gradeScheme: true,
+            },
+          },
+        });
+
+        assertGradeActivity(activity, detail);
+      }
+
+      // The activity path has a partial unique index. Component grades need coordination
+      // even when there is no Grade row to lock yet.
+      if (activity) {
+        await lockGradeCells(manager, [
+          { enrollmentId: enrollment.idEnrollment, activityId: activity.idActivity },
+        ]);
+      } else {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `grade-component:${enrollment.idEnrollment}:${detail.idGradeSchemeDetail}`,
+        ]);
+      }
+      const repository = manager.getRepository(Grade);
+      let existing: Grade | null = null;
+
+      if (activity) {
+        existing = await repository.findOne({
+          where: {
+            enrollment: {
+              idEnrollment: enrollment.idEnrollment,
+            },
+            activity: {
+              idActivity: activity.idActivity,
+            },
+          },
+        });
+      } else {
+        existing = await repository
+          .createQueryBuilder('grade')
+          .leftJoin('grade.enrollment', 'enrollment')
+          .leftJoin('grade.gradeSchemeDetail', 'gradeSchemeDetail')
+          .where('enrollment.id_enrollment = :idEnrollment', {
+            idEnrollment: enrollment.idEnrollment,
+          })
+          .andWhere('gradeSchemeDetail.id_grade_scheme_detail = :idGradeSchemeDetail', {
+            idGradeSchemeDetail: detail.idGradeSchemeDetail,
+          })
+          .andWhere('grade.id_activity IS NULL')
+          .getOne();
+      }
+
+      if (existing) {
+        throw new ConflictException(
+          activity
+            ? 'Ya existe una nota para esta actividad'
+            : 'Ya existe una nota para este componente',
+        );
+      }
+
+      const grade = repository.create({
+        enrollment,
+        gradeSchemeDetail: detail,
+        activity,
+        score: dto.score,
+      });
+
+      let saved: Grade;
+      try {
+        saved = await repository.save(grade);
+      } catch (error) {
+        const databaseError =
+          error instanceof QueryFailedError
+            ? (error.driverError as { code?: string; constraint?: string })
+            : null;
+        if (
+          databaseError?.code === '23505' &&
+          databaseError.constraint === 'UQ_grade_enrollment_activity'
+        ) {
+          throw new ConflictException('Ya existe una nota para esta actividad');
+        }
+        throw error;
+      }
+
+      const snapshot = await this.gradeAuditSnapshot(manager, saved.idGrade);
+      await this.recordGrade(
+        manager,
+        idUser,
+        saved.idGrade,
+        'CREATE',
+        snapshot,
+        null,
+        snapshot.state,
+      );
+      return saved;
+    });
   }
 
   async getByEnrollment(idUser: number, idEnrollment: number) {
@@ -206,8 +244,10 @@ export class GradesService {
     });
   }
 
-  async getOne(idUser: number, idGrade: number) {
-    const grade = await this.gradeRepository.findOne({
+  async getOne(idUser: number, idGrade: number, manager?: EntityManager) {
+    const repository = manager?.getRepository(Grade) ?? this.gradeRepository;
+    const grade = await repository.findOne({
+      ...(manager && { lock: { mode: 'pessimistic_write', tables: ['grades'] } }),
       where: {
         idGrade,
       },
@@ -230,34 +270,126 @@ export class GradesService {
     }
 
     if (grade.enrollment.user.idUser !== idUser) {
-      await this.enrollmentsService.getManagedEnrollment(idUser, grade.enrollment.idEnrollment);
+      await this.enrollmentsService.getManagedEnrollment(
+        idUser,
+        grade.enrollment.idEnrollment,
+        true,
+        manager,
+      );
     }
 
     return grade;
   }
 
   async update(idUser: number, idGrade: number, dto: UpdateGradeDto) {
-    const grade = await this.getOne(idUser, idGrade);
+    return this.gradeRepository.manager.transaction(async (manager) => {
+      // Match bulk lock order before taking the Grade row used for the audit snapshot.
+      await manager.query(
+        `SELECT detail.id_grade_scheme_detail
+         FROM grade_scheme_details detail
+         JOIN grades grade ON grade.id_grade_scheme_detail = detail.id_grade_scheme_detail
+         WHERE grade.id_grade = $1 FOR SHARE OF detail`,
+        [idGrade],
+      );
+      const grade = await this.getOne(idUser, idGrade, manager);
 
-    if (grade.gradeSchemeDetail.isActive === false)
-      throw new BadRequestException('El criterio está archivado y sus notas son históricas');
+      if (grade.gradeSchemeDetail.isActive === false)
+        throw new BadRequestException('El criterio está archivado y sus notas son históricas');
 
-    if (dto.score !== undefined) {
-      assertGradeScore(dto.score);
-      grade.score = dto.score;
-    }
+      const before = {
+        score: grade.score,
+        enrollmentId: grade.enrollment.idEnrollment,
+        activityId: grade.activity?.idActivity ?? null,
+        criterionId: grade.gradeSchemeDetail.idGradeSchemeDetail,
+      };
+      if (dto.score !== undefined) {
+        assertGradeScore(dto.score);
+        grade.score = dto.score;
+      }
 
-    return this.gradeRepository.save(grade);
+      const saved = await manager.getRepository(Grade).save(grade);
+      const snapshot = await this.gradeAuditSnapshot(manager, idGrade);
+      await this.recordGrade(manager, idUser, idGrade, 'UPDATE', snapshot, before, snapshot.state);
+      return saved;
+    });
   }
 
   async remove(idUser: number, idGrade: number) {
-    const grade = await this.getOne(idUser, idGrade);
+    return this.gradeRepository.manager.transaction(async (manager) => {
+      const grade = await this.getOne(idUser, idGrade, manager);
+      const snapshot = await this.gradeAuditSnapshot(manager, idGrade);
+      await manager.getRepository(Grade).remove(grade);
+      await this.recordGrade(manager, idUser, idGrade, 'DELETE', snapshot, snapshot.state, null);
+      return { message: 'La calificación se eliminó correctamente.' };
+    });
+  }
 
-    await this.gradeRepository.remove(grade);
-
+  private async gradeAuditSnapshot(manager: EntityManager, idGrade: number) {
+    // Read the persisted numeric value, including PostgreSQL scale, without changing the HTTP response.
+    const snapshot = await manager
+      .getRepository(Grade)
+      .createQueryBuilder('grade')
+      .innerJoin('grade.enrollment', 'enrollment')
+      .leftJoin('enrollment.course', 'course')
+      .leftJoin('grade.gradeSchemeDetail', 'detail')
+      .leftJoin('detail.gradeScheme', 'scheme')
+      .select('grade.score', 'score')
+      .addSelect('grade.id_enrollment', 'enrollmentId')
+      .addSelect('grade.id_activity', 'activityId')
+      .addSelect('grade.id_grade_scheme_detail', 'criterionId')
+      .addSelect('course.idCourse', 'courseId')
+      .addSelect('course.group', 'group')
+      .addSelect('enrollment.id_semester', 'semesterId')
+      .addSelect('scheme.id_assistant_enrollment', 'assistantEnrollmentId')
+      .where('grade.idGrade = :idGrade', { idGrade })
+      .getRawOne<{
+        score: string;
+        enrollmentId: number;
+        activityId: number | null;
+        criterionId: number | null;
+        courseId: number | null;
+        group: number | null;
+        semesterId: number | null;
+        assistantEnrollmentId: number | null;
+      }>();
+    if (!snapshot) throw new NotFoundException('No encontramos la calificación solicitada.');
+    const { courseId, group, semesterId, assistantEnrollmentId, ...state } = snapshot;
     return {
-      message: 'La calificación se eliminó correctamente.',
+      state,
+      context: {
+        ...(courseId !== null && { courseId }),
+        ...(group !== null && { group }),
+        ...(semesterId !== null && { semesterId }),
+        enrollmentId: state.enrollmentId,
+      },
+      assistantEnrollmentId,
     };
+  }
+
+  private async recordGrade(
+    manager: EntityManager,
+    idUser: number,
+    idGrade: number,
+    action: 'CREATE' | 'UPDATE' | 'DELETE',
+    { context, assistantEnrollmentId }: Awaited<ReturnType<GradesService['gradeAuditSnapshot']>>,
+    before: Extract<AuditEvent, { entityType: 'GRADE' }>['before'],
+    after: Extract<AuditEvent, { entityType: 'GRADE' }>['after'],
+  ) {
+    const operation = randomUUID();
+    await this.audit.record(manager, {
+      entityType: 'GRADE',
+      entityId: idGrade,
+      action,
+      actor: { type: 'USER', id: idUser },
+      outcome: 'CONFIRMED',
+      origin: 'HTTP',
+      context,
+      metadata: assistantEnrollmentId === null ? undefined : { assistantEnrollmentId },
+      correlationId: operation,
+      idempotencyKey: operation,
+      before,
+      after,
+    });
   }
 
   async getMatrix(
@@ -412,7 +544,7 @@ export class GradesService {
     user: Pick<JwtPayload, 'idUser' | 'roles' | 'permissions'>,
     idAssistantEnrollment: number,
     dto: BulkActivityGradesDto,
-    imported?: { manager: EntityManager; updateExisting: boolean },
+    imported?: { manager: EntityManager; updateExisting: boolean; operationId: string },
   ) {
     // The existing decorator is OR-based; mixed upserts must require BOTH write permissions.
     if (
@@ -436,11 +568,31 @@ export class GradesService {
         throw new BadRequestException('No se puede repetir una celda en la operación');
       keys.add(key);
     }
+    const correlationId = imported?.operationId ?? randomUUID();
     const write = async (manager: EntityManager) => {
       const assistant = await this.enrollmentsService.getAssistantEnrollment(
         user.idUser,
         idAssistantEnrollment,
         manager,
+      );
+      const activityIds = [...new Set(dto.grades.map((grade) => grade.activityId))];
+      const enrollmentIds = [...new Set(dto.grades.map((grade) => grade.enrollmentId))];
+      // Keep rule rows stable while validating and writing the requested cells.
+      await manager.query(
+        `SELECT detail.id_grade_scheme_detail
+         FROM grade_scheme_details detail
+         WHERE EXISTS (
+           SELECT 1 FROM activities activity
+           WHERE activity.id_grade_scheme_detail = detail.id_grade_scheme_detail
+             AND activity.id_activity = ANY($1::int[])
+         )
+         ORDER BY detail.id_grade_scheme_detail FOR SHARE OF detail`,
+        [activityIds],
+      );
+      await manager.query(
+        `SELECT id_activity FROM activities WHERE id_activity = ANY($1::int[])
+         ORDER BY id_activity FOR SHARE`,
+        [activityIds],
       );
       const scheme = await manager.getRepository(GradeScheme).findOne({
         where: { assistantEnrollment: { idEnrollment: idAssistantEnrollment }, isActive: true },
@@ -448,8 +600,6 @@ export class GradesService {
       });
       if (!scheme) throw new NotFoundException('No existe un esquema activo del auxiliar');
       scheme.assistantEnrollment = assistant;
-      const activityIds = [...new Set(dto.grades.map((grade) => grade.activityId))];
-      const enrollmentIds = [...new Set(dto.grades.map((grade) => grade.enrollmentId))];
       const [activities, students] = await Promise.all([
         manager.getRepository(Activity).find({
           where: { idActivity: In(activityIds), isActive: true, deletedAt: IsNull() },
@@ -496,36 +646,106 @@ export class GradesService {
           score: input.score,
         };
       });
-      // One INSERT ... ON CONFLICT, not a save() or HTTP loop per cell.
-      const result = await manager
-        .getRepository(Grade)
-        .createQueryBuilder()
-        .insert()
-        .into(Grade)
-        .values(values)
-        .onConflict(
-          imported && !imported.updateExisting
-            ? '("id_enrollment", "id_activity") WHERE "id_activity" IS NOT NULL DO NOTHING'
-            : '("id_enrollment", "id_activity") WHERE "id_activity" IS NOT NULL DO UPDATE SET "score" = EXCLUDED."score"',
-        )
-        // Database names in an array are treated as entity property paths and omit relation FKs.
-        .returning('"id_grade", "id_enrollment", "id_activity", "score"')
-        .execute();
-      const rows = result.raw as {
-        id_grade: number;
-        id_enrollment: number;
-        id_activity: number;
-        score: string;
-      }[];
+      await lockGradeCells(manager, dto.grades);
+      const enrollmentKeys = dto.grades.map(({ enrollmentId }) => enrollmentId);
+      const activityKeys = dto.grades.map(({ activityId }) => activityId);
+      const previous = await manager.query<(PersistedGradeCell & { unchanged: boolean })[]>(
+        `SELECT grade.id_grade, grade.id_enrollment, grade.id_activity,
+                grade.id_grade_scheme_detail, grade.score,
+                grade.score = cell.score::numeric(5,2) AS unchanged
+         FROM grades AS grade
+         JOIN unnest($1::int[], $2::int[], $3::numeric[]) AS cell(enrollment_id, activity_id, score)
+           ON grade.id_enrollment = cell.enrollment_id AND grade.id_activity = cell.activity_id
+         ORDER BY grade.id_enrollment, grade.id_activity
+         FOR UPDATE OF grade`,
+        [enrollmentKeys, activityKeys, dto.grades.map(({ score }) => score)],
+      );
+      const cellKey = (row: PersistedGradeCell) => `${row.id_enrollment}:${row.id_activity}`;
+      const beforeByCell = new Map(previous.map((row) => [cellKey(row), row]));
+      const onlyCreate = imported && !imported.updateExisting;
+      const unchanged = onlyCreate ? [] : previous.filter((row) => row.unchanged);
+      const unchangedKeys = new Set(unchanged.map(cellKey));
+      const writes = values.filter(
+        (value) =>
+          !unchangedKeys.has(`${value.enrollment.idEnrollment}:${value.activity.idActivity}`),
+      );
+      const result = writes.length
+        ? await manager
+            .getRepository(Grade)
+            .createQueryBuilder()
+            .insert()
+            .into(Grade)
+            .values(writes)
+            .onConflict(
+              onlyCreate
+                ? '("id_enrollment", "id_activity") WHERE "id_activity" IS NOT NULL DO NOTHING'
+                : '("id_enrollment", "id_activity") WHERE "id_activity" IS NOT NULL DO UPDATE SET "score" = EXCLUDED."score" WHERE "grades"."id_grade" = ANY(CAST(:lockedGradeIds AS int[]))',
+            )
+            .setParameter(
+              'lockedGradeIds',
+              previous.map((row) => row.id_grade),
+            )
+            // Database names in an array are treated as entity property paths and omit relation FKs.
+            .returning(
+              '"id_grade", "id_enrollment", "id_activity", "id_grade_scheme_detail", "score"',
+            )
+            .execute()
+        : undefined;
+      const rows = (result?.raw ?? []) as PersistedGradeCell[];
+      if (!onlyCreate && rows.length !== writes.length)
+        throw new ConflictException('Las notas cambiaron. Vuelve a cargar las calificaciones');
+      const projection = (row: PersistedGradeCell) => ({
+        enrollmentId: row.id_enrollment,
+        activityId: row.id_activity,
+        criterionId: row.id_grade_scheme_detail,
+        score: row.score,
+      });
+      await this.audit.recordMany(
+        manager,
+        rows.map((row): AuditEvent => {
+          const prior = beforeByCell.get(cellKey(row));
+          const after = projection(row);
+          return {
+            entityType: 'GRADE',
+            entityId: row.id_grade,
+            action: prior ? 'UPDATE' : 'CREATE',
+            outcome: 'CONFIRMED',
+            origin: 'HTTP',
+            actor: { type: 'USER', id: user.idUser },
+            context: {
+              enrollmentId: after.enrollmentId,
+              courseId: assistant.course.idCourse,
+              semesterId: assistant.semester.idSemester,
+              group: assistant.course.group,
+            },
+            metadata: { assistantEnrollmentId: idAssistantEnrollment },
+            correlationId,
+            operationId: imported?.operationId,
+            idempotencyKey: gradeAuditKey(correlationId, after),
+            before: prior ? projection(prior) : null,
+            after,
+          };
+        }),
+      );
+      const confirmed = new Map([...rows, ...unchanged].map((row) => [cellKey(row), row]));
       return {
-        grades: rows.map((row) => ({
-          idGrade: Number(row.id_grade),
-          enrollmentId: Number(row.id_enrollment),
-          activityId: Number(row.id_activity),
-          score: Number(row.score),
-        })),
+        grades: dto.grades.flatMap(({ enrollmentId, activityId }) => {
+          const row = confirmed.get(`${enrollmentId}:${activityId}`);
+          return row
+            ? [
+                {
+                  idGrade: Number(row.id_grade),
+                  enrollmentId: Number(row.id_enrollment),
+                  activityId: Number(row.id_activity),
+                  score: Number(row.score),
+                },
+              ]
+            : [];
+        }),
       };
     };
-    return imported ? write(imported.manager) : this.gradeRepository.manager.transaction(write);
+    return imported
+      ? write(imported.manager)
+      : retryGradeWrite(() => this.gradeRepository.manager.transaction(write));
   }
 }

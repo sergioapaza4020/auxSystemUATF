@@ -1,3 +1,5 @@
+import { AttendanceAuditWrite, sessionAuditState } from './attendance-audit';
+import { AuditService } from '../audit/audit.service';
 import { AttendanceSessionTopicDto } from 'src/dtos/attendances/attendance-session-topic.dto';
 import { AttendanceSessionTopicUpdateDto } from 'src/dtos/attendances/attendance-session-topic-update.dto';
 import { attendanceImportDateError } from '@common/utils/attendance-import-period';
@@ -84,6 +86,7 @@ export class AttendancesService {
     @InjectRepository(Enrollment)
     private readonly enrollmentRepository: Repository<Enrollment>,
     private readonly qrTokens: AttendanceQrTokenService = new AttendanceQrTokenService(),
+    private readonly audit: AuditService = new AuditService(),
   ) {}
 
   private requireQrOpen(
@@ -156,31 +159,36 @@ export class AttendancesService {
       }).length
     )
       throw new BadRequestException('QR_CONFIGURATION_INVALID');
-    return this.withLockedSession(idUser, idSession, async (session, manager, now) => {
-      if (session.mode !== AttendanceSessionMode.QR)
-        throw new AttendanceCheckInException(CheckInCode.QR_NOT_AVAILABLE, HttpStatus.CONFLICT);
-      this.requireSelfRegistrationDraft(session, now);
-      if (
-        await manager
-          .getRepository(Attendance)
-          .countBy({ attendanceSession: { idAttendanceSession: idSession } })
-      )
-        throw new ConflictException('SESSION_HAS_ATTENDANCE');
-      session.startsAt = new Date(dto.startsAt);
-      session.endsAt = new Date(dto.endsAt);
-      // ISO validation also accepts week/ordinal dates that JavaScript cannot parse.
-      if (
-        !Number.isFinite(session.startsAt.getTime()) ||
-        !Number.isFinite(session.endsAt.getTime())
-      )
-        throw new BadRequestException('QR_CONFIGURATION_INVALID');
-      if (attendanceAcademicDate(session.startsAt) < attendanceAcademicDate(now))
-        throw new BadRequestException('SESSION_DATE_PAST');
-      session.date = attendanceAcademicDate(session.startsAt) as unknown as Date;
-      this.validateActivation(session, now, false);
-      await manager.getRepository(AttendanceSession).save(session);
-      return attendanceSessionResponse(session, now);
-    });
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager, now) => {
+        if (session.mode !== AttendanceSessionMode.QR)
+          throw new AttendanceCheckInException(CheckInCode.QR_NOT_AVAILABLE, HttpStatus.CONFLICT);
+        this.requireSelfRegistrationDraft(session, now);
+        if (
+          await manager
+            .getRepository(Attendance)
+            .countBy({ attendanceSession: { idAttendanceSession: idSession } })
+        )
+          throw new ConflictException('SESSION_HAS_ATTENDANCE');
+        session.startsAt = new Date(dto.startsAt);
+        session.endsAt = new Date(dto.endsAt);
+        // ISO validation also accepts week/ordinal dates that JavaScript cannot parse.
+        if (
+          !Number.isFinite(session.startsAt.getTime()) ||
+          !Number.isFinite(session.endsAt.getTime())
+        )
+          throw new BadRequestException('QR_CONFIGURATION_INVALID');
+        if (attendanceAcademicDate(session.startsAt) < attendanceAcademicDate(now))
+          throw new BadRequestException('SESSION_DATE_PAST');
+        session.date = attendanceAcademicDate(session.startsAt) as unknown as Date;
+        this.validateActivation(session, now, false);
+        await manager.getRepository(AttendanceSession).save(session);
+        return attendanceSessionResponse(session, now);
+      },
+      true,
+    );
   }
 
   private async qrStudentContext(
@@ -427,7 +435,7 @@ export class AttendancesService {
     state: State.OPEN | State.CLOSED,
   ) {
     const repository = manager.getRepository(AttendanceAuditEvent);
-    await repository.save(
+    const evidence = await repository.save(
       repository.create({
         attendanceSession: { idAttendanceSession: session.idAttendanceSession },
         studentEnrollment: { idEnrollment: mark.enrollment.idEnrollment },
@@ -443,6 +451,10 @@ export class AttendancesService {
         newObservation: mark.observation ?? null,
         sessionStateAtOperation: state,
       }),
+    );
+    await new AttendanceAuditWrite(this.audit, manager, session, idUser).reference(
+      mark,
+      evidence.idAttendanceAuditEvent,
     );
   }
 
@@ -673,6 +685,8 @@ export class AttendancesService {
             distanceMeters: null,
           }),
         );
+        const audit = new AttendanceAuditWrite(this.audit, manager, session, idUser);
+        await audit.marks([audit.markChange(enrollment.idEnrollment, null, saved)]);
         return {
           code: CheckInCode.SUCCESS,
           idAttendance: saved.idAttendance,
@@ -806,6 +820,8 @@ export class AttendancesService {
           ...evidence,
         });
         const saved = await repository.save(record);
+        const audit = new AttendanceAuditWrite(this.audit, manager, session, idUser);
+        await audit.marks([audit.markChange(enrollment.idEnrollment, null, saved)]);
         // Explicit allowlist: no position, geofence, relationships or other students.
         return {
           code: CheckInCode.SUCCESS,
@@ -956,7 +972,9 @@ export class AttendancesService {
         return this.createSessionRecord(idUser, dto, manager);
       });
     }
-    return this.createSessionRecord(idUser, dto);
+    return this.attendanceSessionRepository.manager.transaction((manager) =>
+      this.createSessionRecord(idUser, dto, manager),
+    );
   }
 
   createImportedManualSession(
@@ -977,7 +995,7 @@ export class AttendancesService {
   private async createSessionRecord(
     idUser: number,
     dto: AttendanceSessionCreateDto,
-    manager?: EntityManager,
+    manager: EntityManager,
     importOperation?: BulkOperation,
   ): Promise<AttendanceSession> {
     if (
@@ -1029,8 +1047,7 @@ export class AttendancesService {
       const error = attendanceImportDateError(dto.date, assistantEnrollment.semester);
       if (error) throw new BadRequestException(error);
     } else if (dto.date < today) throw new BadRequestException('SESSION_DATE_PAST');
-    const repository =
-      manager?.getRepository(AttendanceSession) ?? this.attendanceSessionRepository;
+    const repository = manager.getRepository(AttendanceSession);
 
     const session = repository.create({
       topic: this.sessionTopic(dto.topic) ?? null,
@@ -1047,13 +1064,26 @@ export class AttendancesService {
         : {}),
     });
 
-    return repository.save(session);
+    const saved = await repository.save(session);
+    const persisted = await repository.findOneByOrFail({
+      idAttendanceSession: saved.idAttendanceSession,
+    });
+    await new AttendanceAuditWrite(
+      this.audit,
+      manager,
+      saved,
+      idUser,
+      importOperation?.idBulkOperation,
+    ).sessionChange(null, sessionAuditState(persisted, new Date()));
+    return saved;
   }
 
   private async withLockedSession<T>(
     idUser: number,
     idSession: number,
     work: (session: AttendanceSession, manager: EntityManager, now: Date) => Promise<T>,
+    auditSession = false,
+    includeMarks = false,
   ): Promise<T> {
     await this.getSession(idUser, idSession, false, true);
     return this.attendanceSessionRepository.manager.transaction(async (manager) => {
@@ -1062,7 +1092,7 @@ export class AttendancesService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw new NotFoundException('Sesión de asistencia no encontrada');
-      const session = await this.getSession(idUser, idSession, false, true, manager);
+      const session = await this.getSession(idUser, idSession, includeMarks, true, manager);
       if (session.mode === AttendanceSessionMode.GEOLOCATION_QR)
         this.validateQrAcademicContext({
           assistantEnrollment: session.assistantEnrollment,
@@ -1070,7 +1100,26 @@ export class AttendancesService {
           endsAt: null,
         });
       const now = new Date();
-      return work(session, manager, now);
+      const before = auditSession ? sessionAuditState(session, now) : null;
+      const latitude = session.latitude;
+      const longitude = session.longitude;
+      const result = await work(session, manager, now);
+      if (before) {
+        const persisted = await manager
+          .getRepository(AttendanceSession)
+          .findOneBy({ idAttendanceSession: idSession });
+        const after = persisted ? sessionAuditState(persisted, now) : null;
+        const moved =
+          persisted &&
+          after &&
+          (persisted.latitude !== latitude || persisted.longitude !== longitude);
+        await new AttendanceAuditWrite(this.audit, manager, session, idUser).sessionChange(
+          moved ? { ...before, locationChanged: false } : before,
+          moved ? { ...after, locationChanged: true } : after,
+          after ? undefined : (session.attendances?.length ?? 0),
+        );
+      }
+      return result;
     });
   }
 
@@ -1094,42 +1143,47 @@ export class AttendancesService {
       }).length
     )
       throw new BadRequestException('GEO_CONFIGURATION_INVALID');
-    return this.withLockedSession(idUser, idSession, async (session, manager, now) => {
-      if (
-        session.mode !== AttendanceSessionMode.GEOLOCATION &&
-        session.mode !== AttendanceSessionMode.GEOLOCATION_QR
-      )
-        throw new BadRequestException('SESSION_NOT_GEOLOCATION');
-      this.requireSelfRegistrationDraft(session, now);
-      if (
-        await manager.getRepository(Attendance).countBy({
-          attendanceSession: { idAttendanceSession: idSession },
-        })
-      )
-        throw new ConflictException('SESSION_HAS_ATTENDANCE');
-      if (dto.latitude !== undefined) session.latitude = String(dto.latitude);
-      if (dto.longitude !== undefined) session.longitude = String(dto.longitude);
-      if (dto.radiusMeters !== undefined) session.radiusMeters = dto.radiusMeters;
-      if (dto.maximumAcceptedAccuracy !== undefined)
-        session.maximumAcceptedAccuracy = dto.maximumAcceptedAccuracy;
-      if (dto.startsAt !== undefined) {
-        session.startsAt = new Date(dto.startsAt);
-        if (!Number.isFinite(session.startsAt.getTime()))
-          throw new BadRequestException('GEO_CONFIGURATION_INVALID');
-        if (attendanceAcademicDate(session.startsAt) < attendanceAcademicDate(now))
-          throw new BadRequestException('SESSION_DATE_PAST');
-        session.date = attendanceAcademicDate(session.startsAt) as unknown as Date;
-      }
-      if (dto.endsAt !== undefined) {
-        session.endsAt = new Date(dto.endsAt);
-        if (!Number.isFinite(session.endsAt.getTime()))
-          throw new BadRequestException('GEO_CONFIGURATION_INVALID');
-      }
-      if (session.startsAt && session.endsAt)
-        this.validateTemporalWindow(session.startsAt, session.endsAt);
-      await manager.getRepository(AttendanceSession).save(session);
-      return attendanceSessionResponse(session, now);
-    });
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager, now) => {
+        if (
+          session.mode !== AttendanceSessionMode.GEOLOCATION &&
+          session.mode !== AttendanceSessionMode.GEOLOCATION_QR
+        )
+          throw new BadRequestException('SESSION_NOT_GEOLOCATION');
+        this.requireSelfRegistrationDraft(session, now);
+        if (
+          await manager.getRepository(Attendance).countBy({
+            attendanceSession: { idAttendanceSession: idSession },
+          })
+        )
+          throw new ConflictException('SESSION_HAS_ATTENDANCE');
+        if (dto.latitude !== undefined) session.latitude = String(dto.latitude);
+        if (dto.longitude !== undefined) session.longitude = String(dto.longitude);
+        if (dto.radiusMeters !== undefined) session.radiusMeters = dto.radiusMeters;
+        if (dto.maximumAcceptedAccuracy !== undefined)
+          session.maximumAcceptedAccuracy = dto.maximumAcceptedAccuracy;
+        if (dto.startsAt !== undefined) {
+          session.startsAt = new Date(dto.startsAt);
+          if (!Number.isFinite(session.startsAt.getTime()))
+            throw new BadRequestException('GEO_CONFIGURATION_INVALID');
+          if (attendanceAcademicDate(session.startsAt) < attendanceAcademicDate(now))
+            throw new BadRequestException('SESSION_DATE_PAST');
+          session.date = attendanceAcademicDate(session.startsAt) as unknown as Date;
+        }
+        if (dto.endsAt !== undefined) {
+          session.endsAt = new Date(dto.endsAt);
+          if (!Number.isFinite(session.endsAt.getTime()))
+            throw new BadRequestException('GEO_CONFIGURATION_INVALID');
+        }
+        if (session.startsAt && session.endsAt)
+          this.validateTemporalWindow(session.startsAt, session.endsAt);
+        await manager.getRepository(AttendanceSession).save(session);
+        return attendanceSessionResponse(session, now);
+      },
+      true,
+    );
   }
 
   private validateTemporalWindow(start: Date, end: Date) {
@@ -1199,73 +1253,88 @@ export class AttendancesService {
       }).length
     )
       throw new BadRequestException('SESSION_DURATION_INVALID');
-    return this.withLockedSession(idUser, idSession, async (session, manager, now) => {
-      this.requireSelfRegistrationDraft(session, now);
-      if (openNow) {
-        if (dto.durationMinutes !== undefined) {
-          const end = now.getTime() + dto.durationMinutes * 60000;
-          if (
-            !Number.isSafeInteger(end) ||
-            !Number.isFinite(new Date(end).getTime()) ||
-            new Date(end).getUTCFullYear() > 9999
-          )
-            throw new BadRequestException('SESSION_DURATION_OUT_OF_RANGE');
-          session.endsAt = new Date(end);
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager, now) => {
+        this.requireSelfRegistrationDraft(session, now);
+        if (openNow) {
+          if (dto.durationMinutes !== undefined) {
+            const end = now.getTime() + dto.durationMinutes * 60000;
+            if (
+              !Number.isSafeInteger(end) ||
+              !Number.isFinite(new Date(end).getTime()) ||
+              new Date(end).getUTCFullYear() > 9999
+            )
+              throw new BadRequestException('SESSION_DURATION_OUT_OF_RANGE');
+            session.endsAt = new Date(end);
+          }
+          session.startsAt = now;
+          session.date = attendanceAcademicDate(now) as unknown as Date;
         }
-        session.startsAt = now;
-        session.date = attendanceAcademicDate(now) as unknown as Date;
-      }
-      this.validateActivation(session, now, !openNow);
-      if (session.mode === AttendanceSessionMode.GEOLOCATION_QR) {
-        this.validateQrAcademicContext(session);
-        // Reuse structural policy validation before persisting activation.
-        getAttendanceSessionState(session, now);
-      }
-      if (
-        await manager
-          .getRepository(Attendance)
-          .countBy({ attendanceSession: { idAttendanceSession: idSession } })
-      )
-        throw new ConflictException('SESSION_HAS_ATTENDANCE');
-      session.openedAt = now;
-      const response = attendanceSessionResponse(session, now);
-      await manager.getRepository(AttendanceSession).save(session);
-      return response;
-    });
+        this.validateActivation(session, now, !openNow);
+        if (session.mode === AttendanceSessionMode.GEOLOCATION_QR) {
+          this.validateQrAcademicContext(session);
+          // Reuse structural policy validation before persisting activation.
+          getAttendanceSessionState(session, now);
+        }
+        if (
+          await manager
+            .getRepository(Attendance)
+            .countBy({ attendanceSession: { idAttendanceSession: idSession } })
+        )
+          throw new ConflictException('SESSION_HAS_ATTENDANCE');
+        session.openedAt = now;
+        const response = attendanceSessionResponse(session, now);
+        await manager.getRepository(AttendanceSession).save(session);
+        return response;
+      },
+      true,
+    );
   }
 
   async closeSession(idUser: number, idSession: number) {
-    return this.withLockedSession(idUser, idSession, async (session, manager, now) => {
-      if (!isSelfRegistrationMode(session.mode))
-        throw new BadRequestException('SESSION_NOT_GEOLOCATION');
-      const state = getAttendanceSessionState(session, now);
-      if (state !== State.OPEN)
-        throw new ConflictException(
-          state === State.CLOSED ? 'SESSION_ALREADY_CLOSED' : 'SESSION_NOT_OPEN',
-        );
-      session.closedAt = now;
-      await manager.getRepository(AttendanceSession).save(session);
-      return attendanceSessionResponse(session, now);
-    });
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager, now) => {
+        if (!isSelfRegistrationMode(session.mode))
+          throw new BadRequestException('SESSION_NOT_GEOLOCATION');
+        const state = getAttendanceSessionState(session, now);
+        if (state !== State.OPEN)
+          throw new ConflictException(
+            state === State.CLOSED ? 'SESSION_ALREADY_CLOSED' : 'SESSION_NOT_OPEN',
+          );
+        session.closedAt = now;
+        await manager.getRepository(AttendanceSession).save(session);
+        return attendanceSessionResponse(session, now);
+      },
+      true,
+    );
   }
 
   async cancelSession(idUser: number, idSession: number) {
-    return this.withLockedSession(idUser, idSession, async (session, manager, now) => {
-      if (!isSelfRegistrationMode(session.mode))
-        throw new BadRequestException('SESSION_NOT_GEOLOCATION');
-      const state = getAttendanceSessionState(session, now);
-      if (state !== State.DRAFT && state !== State.SCHEDULED)
-        throw new ConflictException('SESSION_CANNOT_CANCEL');
-      if (
-        await manager
-          .getRepository(Attendance)
-          .countBy({ attendanceSession: { idAttendanceSession: idSession } })
-      )
-        throw new ConflictException('SESSION_HAS_ATTENDANCE');
-      session.cancelledAt = now;
-      await manager.getRepository(AttendanceSession).save(session);
-      return attendanceSessionResponse(session, now);
-    });
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager, now) => {
+        if (!isSelfRegistrationMode(session.mode))
+          throw new BadRequestException('SESSION_NOT_GEOLOCATION');
+        const state = getAttendanceSessionState(session, now);
+        if (state !== State.DRAFT && state !== State.SCHEDULED)
+          throw new ConflictException('SESSION_CANNOT_CANCEL');
+        if (
+          await manager
+            .getRepository(Attendance)
+            .countBy({ attendanceSession: { idAttendanceSession: idSession } })
+        )
+          throw new ConflictException('SESSION_HAS_ATTENDANCE');
+        session.cancelledAt = now;
+        await manager.getRepository(AttendanceSession).save(session);
+        return attendanceSessionResponse(session, now);
+      },
+      true,
+    );
   }
 
   async getSessionsByEnrollment(
@@ -1501,6 +1570,7 @@ export class AttendancesService {
     dto: AttendanceSaveDto,
     originalBody?: unknown,
     importManager?: EntityManager,
+    operationId?: string,
   ): Promise<Attendance[]> {
     const session = await this.getSession(idUser, idSession, false, true, importManager);
     if (
@@ -1627,13 +1697,25 @@ export class AttendancesService {
             record.status !== AttendanceStatus.ABSENT ||
             previous.has(record.enrollment.idEnrollment),
         );
-      // Keep missing absences implicit; only existing marks need to be updated to ABSENT.
-      // Chunk writes to stay below PostgreSQL's parameter limit, with one session lock for the entire bulk.
-      for (let offset = 0; offset < values.length; offset += 1000)
-        await repository.upsert(values.slice(offset, offset + 1000), [
-          'attendanceSession',
-          'enrollment',
-        ]);
+      // Keep the session lock for all chunks and read back persisted marks by set.
+      const audit = new AttendanceAuditWrite(this.audit, manager, session, idUser, operationId);
+      for (let offset = 0; offset < values.length; offset += 1000) {
+        const chunk = values.slice(offset, offset + 1000);
+        await repository.upsert(chunk, ['attendanceSession', 'enrollment']);
+        const persisted = await repository.find({
+          where: {
+            attendanceSession: { idAttendanceSession: idSession },
+            enrollment: { idEnrollment: In(chunk.map((value) => value.enrollment.idEnrollment)) },
+          },
+          relations: { enrollment: true },
+        });
+        await audit.marks(
+          persisted.map((row) => {
+            const id = row.enrollment.idEnrollment;
+            return audit.markChange(id, previous.get(id) ?? null, row);
+          }),
+        );
+      }
       // A global intent can affect thousands of rows; return only explicit overrides to the paginated client.
       const confirmedIds = dto.markAll ? [...submittedIds] : ids;
       return confirmedIds.length
@@ -1796,6 +1878,7 @@ export class AttendancesService {
       const now = new Date();
       if (getAttendanceSessionState(session, now) === State.CANCELLED)
         throw new ConflictException('SESSION_CANCELLED');
+      const before = sessionAuditState(session, now);
       if (topic !== undefined) {
         await repository.update({ idAttendanceSession: idSession }, { topic });
         session.topic = topic;
@@ -1804,68 +1887,91 @@ export class AttendancesService {
         await repository.update({ idAttendanceSession: idSession }, { activity });
         session.activity = activity;
       }
+      await new AttendanceAuditWrite(this.audit, manager, session, idUser).sessionChange(
+        before,
+        sessionAuditState(session, now),
+      );
       return attendanceSessionResponse(session, now);
     });
   }
 
   async updateSession(idUser: number, idSession: number, dto: AttendanceSessionUpdateDto) {
-    const owned = await this.getSession(idUser, idSession, true, true);
-    if (isSelfRegistrationMode(owned.mode))
-      throw new ConflictException('SESSION_USE_GEO_CONFIGURATION');
-    if (owned.attendances?.some((mark) => isProtectedAttendanceEvidence(mark.registrationMethod)))
-      throw new ForbiddenException('La evidencia de ubicación o código QR no se puede reemplazar.');
-    const session = owned;
-    session.date = dto.date as unknown as Date;
-    if (dto.topic !== undefined) session.topic = this.sessionTopic(dto.topic) ?? null;
-    if (dto.activity !== undefined) session.activity = this.sessionText(dto.activity) ?? null;
-    return this.attendanceSessionRepository.save(session);
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager) => {
+        if (isSelfRegistrationMode(session.mode))
+          throw new ConflictException('SESSION_USE_GEO_CONFIGURATION');
+        if (
+          session.attendances?.some((mark) =>
+            isProtectedAttendanceEvidence(mark.registrationMethod),
+          )
+        )
+          throw new ForbiddenException(
+            'La evidencia de ubicación o código QR no se puede reemplazar.',
+          );
+        session.date = dto.date as unknown as Date;
+        if (dto.topic !== undefined) session.topic = this.sessionTopic(dto.topic) ?? null;
+        if (dto.activity !== undefined) session.activity = this.sessionText(dto.activity) ?? null;
+        return manager.getRepository(AttendanceSession).save(session);
+      },
+      true,
+      true,
+    );
   }
 
   async deleteSession(idUser: number, idSession: number) {
-    const owned = await this.getSession(idUser, idSession, true, true);
-    if (isSelfRegistrationMode(owned.mode)) {
-      return this.withLockedSession(idUser, idSession, async (session, manager, now) => {
-        if (getAttendanceSessionState(session, now) !== State.DRAFT)
-          throw new ConflictException('SESSION_CANNOT_DELETE');
-        if (
-          await manager.getRepository(Attendance).countBy({
-            attendanceSession: { idAttendanceSession: idSession },
-          })
-        )
-          throw new ConflictException('SESSION_HAS_ATTENDANCE');
-        if (
-          session.mode === AttendanceSessionMode.GEOLOCATION_QR &&
-          ((await manager
-            .getRepository(AttendanceCombinedAuthorization)
-            .countBy({ attendanceSession: { idAttendanceSession: idSession } })) ||
-            (await manager
-              .getRepository(AttendanceAuditEvent)
-              .countBy({ attendanceSession: { idAttendanceSession: idSession } })))
-        )
-          throw new ConflictException('SESSION_HAS_ATTENDANCE');
+    return this.withLockedSession(
+      idUser,
+      idSession,
+      async (session, manager, now) => {
+        const marks = manager.getRepository(Attendance);
+        const where = { attendanceSession: { idAttendanceSession: idSession } };
+        if (isSelfRegistrationMode(session.mode)) {
+          if (getAttendanceSessionState(session, now) !== State.DRAFT)
+            throw new ConflictException('SESSION_CANNOT_DELETE');
+          if (await marks.countBy(where)) throw new ConflictException('SESSION_HAS_ATTENDANCE');
+          if (
+            session.mode === AttendanceSessionMode.GEOLOCATION_QR &&
+            ((await manager.getRepository(AttendanceCombinedAuthorization).countBy(where)) ||
+              (await manager.getRepository(AttendanceAuditEvent).countBy(where)))
+          )
+            throw new ConflictException('SESSION_HAS_ATTENDANCE');
+        } else {
+          if (
+            session.attendances?.some((mark) =>
+              isProtectedAttendanceEvidence(mark.registrationMethod),
+            )
+          )
+            throw new ForbiddenException(
+              'La evidencia de ubicación o código QR no se puede eliminar.',
+            );
+          await marks.delete(where);
+        }
         await manager.getRepository(AttendanceSession).delete({ idAttendanceSession: idSession });
         return { message: 'La sesión de asistencia se eliminó.' };
-      });
-    }
-    if (owned.attendances?.some((mark) => isProtectedAttendanceEvidence(mark.registrationMethod)))
-      throw new ForbiddenException('La evidencia de ubicación o código QR no se puede eliminar.');
-    await this.attendanceSessionRepository.manager.transaction(async (manager) => {
-      await manager
-        .getRepository(Attendance)
-        .delete({ attendanceSession: { idAttendanceSession: idSession } });
-      await manager.getRepository(AttendanceSession).delete({ idAttendanceSession: idSession });
-    });
-    return { message: 'La sesión de asistencia se eliminó.' };
+      },
+      true,
+      true,
+    );
   }
 
   async deleteAttendance(idUser: number, idSession: number, idEnrollment: number) {
     await this.getSession(idUser, idSession);
-    const result = await this.attendanceRepository.delete({
-      attendanceSession: { idAttendanceSession: idSession },
-      enrollment: { idEnrollment },
-      registrationMethod: AttendanceRegistrationMethod.MANUAL,
+    return this.withLockedSession(idUser, idSession, async (_session, manager) => {
+      const session = await this.getSession(idUser, idSession, true, false, manager);
+      const repository = manager.getRepository(Attendance);
+      const where = {
+        attendanceSession: { idAttendanceSession: idSession },
+        enrollment: { idEnrollment },
+        registrationMethod: AttendanceRegistrationMethod.MANUAL,
+      };
+      const mark = await repository.findOneBy(where);
+      if (!mark || !(await repository.delete(where)).affected)
+        throw new NotFoundException('Asistencia no encontrada');
+      const audit = new AttendanceAuditWrite(this.audit, manager, session, idUser);
+      await audit.marks([audit.markChange(idEnrollment, mark, null)]);
+      return { message: 'La asistencia se eliminó.' };
     });
-    if (!result.affected) throw new NotFoundException('Asistencia no encontrada');
-    return { message: 'La asistencia se eliminó.' };
   }
 }

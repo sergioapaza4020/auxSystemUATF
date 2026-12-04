@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import SectionNavigation from './SectionNavigation';
 
-describe('SectionNavigation actions', () => {
-  it('keeps actions outside the horizontally scrollable section links', () => {
+describe('SectionNavigation', () => {
+  it('renders the report heading and a single save action before the section links in the sticky bar', () => {
     const markup = renderToStaticMarkup(
       <SectionNavigation
         label='Secciones del informe'
@@ -12,20 +12,24 @@ describe('SectionNavigation actions', () => {
           { id: 'general', label: 'Datos generales' },
           { id: 'review', label: 'Revisión y documentos' },
         ]}
-        scrollable
-        actions={<button type='button'>Guardar todos los cambios</button>}
+        responsive
+        heading={(item) => (
+          <>
+            <button type='button'>Guardar</button>
+            <span data-section-title>{item?.label}</span>
+          </>
+        )}
       />,
     );
 
-    const itemScroller = markup.indexOf('data-section-navigation-items');
-    const actions = markup.indexOf('data-section-navigation-actions');
-
     expect(markup).toContain('aria-label="Secciones del informe"');
-    expect(markup).toContain('href="#general"');
+    expect(markup).toContain('position:sticky');
+    expect(markup).toContain('aria-current="location"');
     expect(markup).toContain('href="#review"');
-    expect(markup).toContain('Guardar todos los cambios');
-    expect(itemScroller).toBeGreaterThan(-1);
-    expect(actions).toBeGreaterThan(itemScroller);
-    expect(markup.slice(itemScroller, actions)).toContain('</div>');
+    expect(markup.match(/>Guardar</g)).toHaveLength(1);
+    expect(markup).toContain('background-image:none');
+    expect(markup.indexOf('>Guardar<')).toBeLessThan(markup.indexOf('data-section-title'));
+    expect(markup.indexOf('>Guardar<')).toBeLessThan(markup.indexOf('href="#general"'));
+    expect(markup).not.toContain('overflow-x:auto');
   });
 });

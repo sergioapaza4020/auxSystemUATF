@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { plainToInstance } from 'class-transformer';
 import { AttendanceOpenNowDto } from 'src/dtos/attendances/attendance-open-now.dto';
 import { Repository, EntityManager } from 'typeorm';
@@ -50,6 +51,8 @@ function fixture() {
       .mockImplementation((options: { where: { date?: Date } }) =>
         Promise.resolve(options.where.date ? null : session),
       ),
+    findOneBy: jest.fn().mockResolvedValue(session),
+    findOneByOrFail: jest.fn().mockResolvedValue(session),
     findOneOrFail: jest.fn().mockResolvedValue(session),
     save: jest.fn().mockImplementation((value: AttendanceSession) => Promise.resolve(value)),
     delete: jest.fn().mockResolvedValue({ affected: 1 }),
@@ -79,6 +82,8 @@ function fixture() {
     sessions as unknown as Repository<AttendanceSession>,
     attendances as unknown as Repository<Attendance>,
     enrollments as unknown as Repository<Enrollment>,
+    undefined,
+    Object.assign(new AuditService(), { record: jest.fn(), recordMany: jest.fn() }),
   );
   return { service, session, sessions, records, attendances };
 }

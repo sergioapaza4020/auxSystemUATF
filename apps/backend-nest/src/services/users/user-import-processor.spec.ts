@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { ConfigService } from '@nestjs/config';
 import type { DataSource, EntityManager } from 'typeorm';
 import { UnrecoverableError } from 'bullmq';
@@ -103,6 +104,7 @@ function fixture(count = 5, batchSize = 2) {
   };
   const userRepo = { createQueryBuilder: jest.fn((alias?: string) => (alias ? select : insert)) };
   const opQuery = {
+    andWhere: jest.fn().mockReturnThis(),
     where: jest.fn().mockReturnThis(),
     setLock: jest.fn().mockReturnThis(),
     getOne: jest.fn(() => Promise.resolve(operation)),
@@ -201,6 +203,7 @@ function fixture(count = 5, batchSize = 2) {
       BULK_USER_IMPORT_BATCH_SIZE: String(batchSize),
       BULK_USER_IMPORT_BCRYPT_CONCURRENCY: '2',
     }),
+    Object.assign(new AuditService(), { recordMany: jest.fn() }),
   );
   return {
     processor,

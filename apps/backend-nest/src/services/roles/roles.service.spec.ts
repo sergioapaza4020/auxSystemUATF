@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -41,6 +42,7 @@ describe('RolesService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RolesService,
+        AuditService,
         {
           provide: getRepositoryToken(Role),
           useValue: roleRepository,

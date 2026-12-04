@@ -15,47 +15,69 @@ import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme
 import { EntityManager, Repository } from 'typeorm';
 import { Course } from 'src/entities/courses/courses.entity';
 import { ACTIVITY_ORDER } from '@common/utils/activity-rules';
+import { AuditService } from '../audit/audit.service';
+import {
+  activityState,
+  evaluationContext,
+  recordEvaluation,
+} from '../grade-schemes/evaluation-audit';
 
 @Injectable()
 export class ActivitiesService {
   constructor(
     @InjectRepository(Activity)
     private readonly activityRepository: Repository<Activity>,
-    @InjectRepository(GradeSchemeDetail)
-    private readonly gradeSchemeDetailRepository: Repository<GradeSchemeDetail>,
-    @InjectRepository(Enrollment)
-    private readonly enrollmentRepository: Repository<Enrollment>,
+    private readonly audit: AuditService,
   ) {}
 
-  private async saveWithUniqueName(
-    activity: Activity,
-    idCourse: number,
-    transaction?: EntityManager,
-  ): Promise<Activity> {
-    activity.name = activity.name.trim();
-    if (!activity.name)
-      throw new BadRequestException('El nombre de la actividad no puede estar vacío');
+  private lockCourse(manager: EntityManager, idCourse: number) {
+    return manager.getRepository(Course).findOneOrFail({
+      where: { idCourse },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
 
-    const save = async (manager: EntityManager) => {
-      // Serialize activity writes within the course; its identity is reached through relations,
-      // so a simple unique index on activities cannot enforce course-wide uniqueness.
-      await manager.getRepository(Course).findOneOrFail({
-        where: { idCourse },
-        lock: { mode: 'pessimistic_write' },
-      });
-      // Change the row version so a serializable import with an older snapshot
-      // fails when taking the course lock after a concurrent activity write.
+  private async saveActivity(
+    manager: EntityManager,
+    activity: Activity,
+    enrollment: Enrollment,
+    actorId: number,
+    before: ReturnType<typeof activityState> | null,
+    operationId?: string,
+  ) {
+    const idCourse = enrollment.course.idCourse;
+    if (activity.isActive !== false) {
+      activity.name = activity.name.trim();
+      if (!activity.name)
+        throw new BadRequestException('El nombre de la actividad no puede estar vacío');
       const names = await this.listActiveNames(idCourse, manager, activity.idActivity);
-      const normalizedName = activity.name.toLowerCase();
-      if (names.some(({ name }) => name.trim().toLowerCase() === normalizedName)) {
+      if (names.some(({ name }) => name.trim().toLowerCase() === activity.name.toLowerCase()))
         throw new ConflictException('Ya existe una actividad con ese nombre en esta materia.');
-      }
-      await manager.query('UPDATE "courses" SET "id_course" = "id_course" WHERE "id_course" = $1', [
-        idCourse,
-      ]);
-      return manager.getRepository(Activity).save(activity);
-    };
-    return transaction ? save(transaction) : this.activityRepository.manager.transaction(save);
+    }
+    // Advance the course version for serializable imports waiting on this lock.
+    await manager.query('UPDATE "courses" SET "id_course" = "id_course" WHERE "id_course" = $1', [
+      idCourse,
+    ]);
+    const repository = manager.getRepository(Activity);
+    const saved = await repository.save(activity);
+    const persisted = await repository.findOneOrFail({
+      where: { idActivity: saved.idActivity },
+      relations: { gradeSchemeDetail: true },
+    });
+    await recordEvaluation(
+      this.audit,
+      manager,
+      actorId,
+      {
+        entityType: 'ACTIVITY',
+        entityId: saved.idActivity,
+        context: evaluationContext(enrollment),
+        before,
+        after: activityState(persisted),
+      },
+      operationId,
+    );
+    return saved;
   }
 
   listActiveNames(idCourse: number, manager: EntityManager, excludeActivityId?: number) {
@@ -98,62 +120,74 @@ export class ActivitiesService {
     idCourse: number,
     idUser: number,
     dto: ActivityCreateDto,
-    imported?: { manager: EntityManager; enrollmentId: number },
+    imported?: { manager: EntityManager; enrollmentId: number; operationId?: string },
   ) {
-    const enrollments = imported?.manager.getRepository(Enrollment) ?? this.enrollmentRepository;
-    const details =
-      imported?.manager.getRepository(GradeSchemeDetail) ?? this.gradeSchemeDetailRepository;
-    const enrollment = await enrollments.findOne({
-      where: {
-        user: {
-          idUser,
+    const write = async (manager: EntityManager) => {
+      const enrollments = manager.getRepository(Enrollment);
+      const details = manager.getRepository(GradeSchemeDetail);
+      const enrollment = await enrollments.findOne({
+        where: {
+          user: {
+            idUser,
+          },
+          course: {
+            idCourse,
+          },
+          role: CourseRelations.ASSISTANT,
+          isActive: true,
+          ...(imported ? { idEnrollment: imported.enrollmentId } : {}),
         },
-        course: {
-          idCourse,
+        relations: {
+          course: true,
+          semester: true,
         },
-        role: CourseRelations.ASSISTANT,
-        isActive: true,
-        ...(imported ? { idEnrollment: imported.enrollmentId } : {}),
-      },
-      relations: {
-        course: true,
-      },
-    });
+      });
 
-    if (!enrollment) {
-      throw new ForbiddenException('No eres auxiliar de esta materia');
-    }
+      if (!enrollment) {
+        throw new ForbiddenException('No eres auxiliar de esta materia');
+      }
 
-    const detail = await details.findOne({
-      where: {
-        idGradeSchemeDetail: dto.gradeSchemeDetailId,
-        gradeScheme: {
-          assistantEnrollment: {
-            idEnrollment: enrollment.idEnrollment,
+      const course = await this.lockCourse(manager, idCourse);
+      const detail = await details.findOne({
+        lock: { mode: 'pessimistic_read', tables: ['grade_scheme_details'] },
+        where: {
+          idGradeSchemeDetail: dto.gradeSchemeDetailId,
+          gradeScheme: {
+            assistantEnrollment: {
+              idEnrollment: enrollment.idEnrollment,
+            },
           },
         },
-      },
-    });
+      });
 
-    if (!detail) {
-      throw new BadRequestException(
-        'El componente de calificación no pertenece a tu configuración como auxiliar',
+      if (!detail) {
+        throw new BadRequestException(
+          'El componente de calificación no pertenece a tu configuración como auxiliar',
+        );
+      }
+
+      if (detail.isActive === false)
+        throw new BadRequestException('El criterio está archivado y no admite nuevas actividades');
+
+      const activity = manager.getRepository(Activity).create({
+        gradeSchemeDetail: detail,
+        name: dto.name,
+        description: dto.description,
+        publicationDate: dto.publicationDate ?? null,
+        dueDate: dto.dueDate,
+        createdBy: idUser,
+      });
+
+      return this.saveActivity(
+        manager,
+        activity,
+        { ...enrollment, course },
+        idUser,
+        null,
+        imported?.operationId,
       );
-    }
-
-    if (detail.isActive === false)
-      throw new BadRequestException('El criterio está archivado y no admite nuevas actividades');
-
-    const activity = this.activityRepository.create({
-      gradeSchemeDetail: detail,
-      name: dto.name,
-      description: dto.description,
-      publicationDate: dto.publicationDate ?? null,
-      dueDate: dto.dueDate,
-      createdBy: idUser,
-    });
-
-    return this.saveWithUniqueName(activity, idCourse, imported?.manager);
+    };
+    return imported ? write(imported.manager) : this.activityRepository.manager.transaction(write);
   }
 
   async getByGradeSchemeDetail(idGradeSchemeDetail: number): Promise<Activity[]> {
@@ -173,127 +207,99 @@ export class ActivitiesService {
     });
   }
 
-  private async getActivityForAssistant(idActivity: number, idUser: number): Promise<Activity> {
-    const activity = await this.activityRepository.findOne({
-      where: {
-        idActivity,
-        isActive: true,
-      },
+  private async getActivityForAssistant(
+    manager: EntityManager,
+    idActivity: number,
+    idUser: number,
+    isActive: boolean,
+    locked = false,
+  ): Promise<Activity> {
+    const activity = await manager.getRepository(Activity).findOne({
+      where: { idActivity, isActive },
+      ...(locked && { lock: { mode: 'pessimistic_write', tables: ['activities'] } }),
       relations: {
         gradeSchemeDetail: {
-          gradeScheme: {
-            assistantEnrollment: {
-              user: true,
-              course: true,
-            },
-          },
-          gradeItem: true,
+          gradeScheme: { assistantEnrollment: { user: true, course: true } },
+          ...(isActive && { gradeItem: true }),
         },
       },
     });
-
-    if (!activity) {
-      throw new NotFoundException('Actividad no encontrada o inactiva');
-    }
-
-    const assistantEnrollment = activity.gradeSchemeDetail.gradeScheme.assistantEnrollment;
-
-    if (!assistantEnrollment) {
+    if (!activity)
+      throw new NotFoundException(
+        isActive
+          ? 'Actividad no encontrada o inactiva'
+          : 'Actividad no encontrada o ya está activa',
+      );
+    const assistant = activity.gradeSchemeDetail.gradeScheme.assistantEnrollment;
+    if (!assistant)
       throw new ForbiddenException('Esta actividad no pertenece a una configuración de auxiliar');
-    }
-
-    if (assistantEnrollment.user.idUser !== idUser) {
+    if (assistant.user.idUser !== idUser)
       throw new ForbiddenException('No tienes permisos para gestionar esta actividad');
-    }
-
-    if (!assistantEnrollment.isActive) {
+    if (!assistant.isActive)
       throw new ForbiddenException('La matrícula del auxiliar no está activa');
-    }
-
     return activity;
   }
 
-  async update(idActivity: number, idUser: number, dto: ActivityUpdateDto): Promise<Activity> {
-    const activity = await this.getActivityForAssistant(idActivity, idUser);
-    if (activity.gradeSchemeDetail.isActive === false)
-      throw new BadRequestException('El criterio está archivado y sus actividades son históricas');
-
-    if (dto.name !== undefined) {
-      activity.name = dto.name;
-    }
-
-    if (dto.description !== undefined) {
-      activity.description = dto.description;
-    }
-
-    if (dto.publicationDate !== undefined) {
-      activity.publicationDate = dto.publicationDate;
-    }
-
-    if (dto.dueDate !== undefined) {
-      activity.dueDate = dto.dueDate;
-    }
-
-    activity.updatedBy = idUser;
-
-    return this.saveWithUniqueName(
-      activity,
-      activity.gradeSchemeDetail.gradeScheme.assistantEnrollment!.course.idCourse,
-    );
-  }
-
-  async delete(idActivity: number, idUser: number) {
-    const activity = await this.getActivityForAssistant(idActivity, idUser);
-
-    activity.isActive = false;
-    activity.deletedBy = idUser;
-
-    return this.activityRepository.save(activity);
-  }
-
-  async reactivate(idActivity: number, idUser: number): Promise<Activity> {
-    const activity = await this.activityRepository.findOne({
-      where: {
+  private async changeActivity(
+    idActivity: number,
+    idUser: number,
+    action: 'update' | 'delete' | 'reactivate',
+    dto?: ActivityUpdateDto,
+  ) {
+    return this.activityRepository.manager.transaction(async (manager) => {
+      const active = action !== 'reactivate';
+      const initial = await this.getActivityForAssistant(manager, idActivity, idUser, active);
+      const owner = initial.gradeSchemeDetail.gradeScheme.assistantEnrollment!;
+      await this.lockCourse(manager, owner.course.idCourse);
+      await manager.getRepository(GradeSchemeDetail).findOneOrFail({
+        where: { idGradeSchemeDetail: initial.gradeSchemeDetail.idGradeSchemeDetail },
+        lock: { mode: 'pessimistic_read' },
+      });
+      const activity = await this.getActivityForAssistant(
+        manager,
         idActivity,
-        isActive: false,
-      },
-      relations: {
-        gradeSchemeDetail: {
-          gradeScheme: {
-            assistantEnrollment: {
-              user: true,
-              course: true,
-            },
-          },
-        },
-      },
+        idUser,
+        active,
+        true,
+      );
+      const before = activityState(activity);
+      if (action !== 'delete' && activity.gradeSchemeDetail.isActive === false)
+        throw new BadRequestException(
+          action === 'update'
+            ? 'El criterio está archivado y sus actividades son históricas'
+            : 'El criterio está archivado y no admite reactivar actividades',
+        );
+      if (action === 'delete') {
+        activity.isActive = false;
+        activity.deletedBy = idUser;
+      } else {
+        if (dto?.name !== undefined) activity.name = dto.name;
+        if (dto?.description !== undefined) activity.description = dto.description;
+        if (dto?.publicationDate !== undefined) activity.publicationDate = dto.publicationDate;
+        if (dto?.dueDate !== undefined) activity.dueDate = dto.dueDate;
+        if (action === 'reactivate') {
+          activity.isActive = true;
+          activity.deletedBy = 0;
+        }
+        activity.updatedBy = idUser;
+      }
+      const context = await manager.getRepository(Enrollment).findOneOrFail({
+        where: { idEnrollment: owner.idEnrollment },
+        relations: { course: true, semester: true },
+      });
+      return this.saveActivity(manager, activity, context, idUser, before);
     });
+  }
 
-    if (!activity) {
-      throw new NotFoundException('Actividad no encontrada o ya está activa');
-    }
+  update(idActivity: number, idUser: number, dto: ActivityUpdateDto) {
+    return this.changeActivity(idActivity, idUser, 'update', dto);
+  }
 
-    const assistantEnrollment = activity.gradeSchemeDetail.gradeScheme.assistantEnrollment;
+  delete(idActivity: number, idUser: number) {
+    return this.changeActivity(idActivity, idUser, 'delete');
+  }
 
-    if (!assistantEnrollment) {
-      throw new ForbiddenException('Esta actividad no pertenece a una configuración de auxiliar');
-    }
-
-    if (assistantEnrollment.user.idUser !== idUser) {
-      throw new ForbiddenException('No tienes permisos para gestionar esta actividad');
-    }
-
-    if (!assistantEnrollment.isActive) {
-      throw new ForbiddenException('La matrícula del auxiliar no está activa');
-    }
-
-    if (activity.gradeSchemeDetail.isActive === false)
-      throw new BadRequestException('El criterio está archivado y no admite reactivar actividades');
-
-    activity.isActive = true;
-    activity.deletedBy = 0;
-    activity.updatedBy = idUser;
-
-    return this.saveWithUniqueName(activity, assistantEnrollment.course.idCourse);
+  reactivate(idActivity: number, idUser: number) {
+    return this.changeActivity(idActivity, idUser, 'reactivate');
   }
 }

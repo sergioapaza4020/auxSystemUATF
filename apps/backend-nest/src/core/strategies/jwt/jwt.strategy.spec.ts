@@ -1,3 +1,4 @@
+import { AuditService } from 'src/services/audit/audit.service';
 import { UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -47,6 +48,7 @@ describe('JWT session authority', () => {
     const module = await Test.createTestingModule({
       providers: [
         JwtStrategy,
+        AuditService,
         SessionsService,
         { provide: getRepositoryToken(UserSession), useValue: repository },
       ],

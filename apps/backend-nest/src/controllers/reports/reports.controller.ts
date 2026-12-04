@@ -39,6 +39,21 @@ function filenamePart(value: string | number) {
   );
 }
 
+function invalidDocumentMessage(issues: DocumentTemplateError['issues']) {
+  const locations = issues.map(({ location }) => location);
+  if (locations.includes('tamaño del contrato'))
+    return 'El volumen de datos del informe excede el límite de generación.';
+  if (locations.includes('límite de celdas') || locations.includes('límite de filas'))
+    return 'Una tabla del informe excede el tamaño permitido.';
+  if (locations.includes('fecha ISO'))
+    return 'Hay una fecha académica inválida en los datos del informe.';
+  return 'Los datos no pudieron convertirse en un documento válido.';
+}
+
+const complexityMessage = 'El informe supera el límite técnico de complejidad del documento.';
+const labelOverflowMessage =
+  'Los textos del rotulado exceden el espacio disponible para imprimir ambos cuadros.';
+
 @ApiBearerAuth('access-token')
 @ApiTags('Academic reports')
 @Controller('reports')
@@ -92,7 +107,13 @@ export class ReportsController {
           ? `No se pudo generar ${documentName}: contiene campos sin resolver.`
           : missingFields.length
             ? `No se pudo generar ${documentName}. Falta información obligatoria: ${missingFields.join(', ')}.`
-            : `No se pudo generar ${documentName} para completar el archivo ZIP.`;
+            : `No se pudo generar ${documentName}. ${
+                issues.some(({ kind }) => kind === 'COMPLEXITY_LIMIT')
+                  ? complexityMessage
+                  : issues.some(({ kind }) => kind === 'LAYOUT_OVERFLOW')
+                    ? labelOverflowMessage
+                    : invalidDocumentMessage(issues)
+              }`;
       throw new HttpException(
         {
           code: 'REPORT_ARCHIVE_DOCUMENT_FAILED',
@@ -179,8 +200,7 @@ export class ReportsController {
         throw new HttpException(
           {
             code: 'REPORT_LABEL_OVERFLOW',
-            message:
-              'Los textos del rotulado exceden el espacio disponible para imprimir ambos cuadros.',
+            message: labelOverflowMessage,
           },
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
@@ -188,15 +208,14 @@ export class ReportsController {
         throw new HttpException(
           {
             code: 'REPORT_DOCUMENT_COMPLEXITY_LIMIT',
-            message: 'El informe supera el límite técnico de complejidad del documento.',
+            message: complexityMessage,
           },
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       throw new HttpException(
         {
           code: 'REPORT_DOCUMENT_INVALID',
-          message: 'Los datos no pudieron convertirse en un documento válido.',
-          issues: error.issues.map(({ kind, location }) => ({ kind, location })),
+          message: invalidDocumentMessage(error.issues),
         },
         HttpStatus.UNPROCESSABLE_ENTITY,
       );

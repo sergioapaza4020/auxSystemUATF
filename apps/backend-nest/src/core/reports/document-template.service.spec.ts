@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
+import { Test } from '@nestjs/testing';
 import JSZip from 'jszip';
+import { ReportsController } from 'src/controllers/reports/reports.controller';
+import { ReportDocumentMapper } from 'src/services/reports/report-document-mapper';
+import { ReportDocumentService } from 'src/services/reports/report-document.service';
+import { ReportsService } from 'src/services/reports/reports.service';
 import { documentCatalog, templateHashes } from './document-catalog';
 import {
   DocumentTemplateError,
@@ -653,6 +659,71 @@ describe('Official DOCX templates', () => {
       );
     expect(paragraphs(editXml(xml, edits))).toEqual(['A Ñ & Ó 001 Z', '[CI', ']']);
   });
+
+  it.each(['Juan Pérez', 'Lic. María Flores', 'Dr. Carlos Rojas'])(
+    'prints the registered teacher name %s in the individual label and ZIP',
+    async (teacher) => {
+      const expected = { contextKey: '1:1:1:1:1', version: 0 };
+      const app = await Test.createTestingModule({
+        controllers: [ReportsController],
+        providers: [
+          ReportDocumentService,
+          { provide: DocumentTemplateService, useValue: templates },
+          {
+            provide: ReportsService,
+            useValue: {
+              read: () => ({
+                academic: { context: { ...base.identity, contextKey: expected.contextKey } },
+                draft: null,
+              }),
+            },
+          },
+          {
+            provide: ReportDocumentMapper,
+            useValue: {
+              fromWorkspace: (_workspace: unknown, type: ReportDocumentType) =>
+                type === 'label'
+                  ? { ...base, type, career, identity: { ...base.identity, teacher } }
+                  : fixture(type),
+            },
+          },
+        ],
+      }).compile();
+      try {
+        const controller = app.get(ReportsController);
+        const user = {
+          idUser: 1,
+          idSession: 1,
+          username: 'fixture',
+          email: '',
+          roles: ['SUPERADMIN'],
+          permissions: [],
+        };
+        const direct = await controller.download(user, 1, 'rotulado', expected);
+        const joint = await controller.downloadAll(user, 1, expected);
+        const pkg = await JSZip.loadAsync(await buffer(direct.getStream()), { checkCRC32: true });
+        const archive = await JSZip.loadAsync(await buffer(joint.getStream()), {
+          checkCRC32: true,
+        });
+        const jointLabel = await JSZip.loadAsync(
+          await archive.file('01_Rotulado.docx')!.async('nodebuffer'),
+          {
+            checkCRC32: true,
+          },
+        );
+        const xml = await pkg.file('word/document.xml')!.async('string');
+        const lines = paragraphs(xml).filter((text) => /^Docente\b/i.test(text));
+
+        expect(lines).toEqual(Array<string>(4).fill(`Docente\n: ${teacher}`));
+        expect(xml).toBe(await jointLabel.file('word/document.xml')!.async('string'));
+        expect(xml.match(/<wp:extent\b[^>]*\bcy="1885950"/g)).toHaveLength(2);
+        expect(xml.match(/height:148\.5pt;/g)).toHaveLength(2);
+        expect(xml).toContain('<wp:posOffset>1996440</wp:posOffset>');
+      } finally {
+        await app.close();
+      }
+    },
+  );
 
   it('expands both printable label boxes without truncating long names', async () => {
     const subject =

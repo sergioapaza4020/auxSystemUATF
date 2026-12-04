@@ -20,6 +20,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 
 import { getReportContexts, getReportWorkspace } from '@/api/reports.service';
 import { DateField } from '@/components/DateField';
@@ -72,7 +73,7 @@ function Section({ index, children }: { index: number; children: ReactNode }) {
     <Card component='section' id={id} aria-labelledby={`${id}-heading`} tabIndex={-1}>
       <CardContent>
         <Stack spacing={3}>
-          <Typography component='h2' variant='h5' id={`${id}-heading`}>
+          <Typography component='h2' variant='h5' id={`${id}-heading`} sx={index === 0 ? visuallyHidden : undefined}>
             {label}
           </Typography>
           {children}
@@ -367,17 +368,29 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
       <SectionNavigation
         label='Secciones del informe'
         items={sections}
-        scrollable
-        actions={
-          <Stack spacing={0.5} sx={{ width: { xs: '100%', sm: 250 }, minWidth: 0 }} alignItems='stretch'>
-            <Button fullWidth variant='contained' disabled={saveDisabled} onClick={() => void saveAll()}>
-              {savingAll ? 'Guardando cambios…' : 'Guardar todos los cambios'}
-            </Button>
-            <Typography role='status' aria-live='polite' variant='caption' textAlign={{ xs: 'center', sm: 'right' }}>
+        responsive
+        heading={(active) => (
+          <Stack spacing={0.5} sx={{ px: { xs: 1.5, sm: 2 }, pt: 1, pb: 0.5 }}>
+            <Stack direction='row' alignItems='center' gap={2}>
+              <Button
+                type='button'
+                variant='contained'
+                color='primary'
+                sx={{ flexShrink: 0 }}
+                disabled={saveDisabled}
+                onClick={() => void saveAll()}
+              >
+                {savingAll ? 'Guardando…' : 'Guardar'}
+              </Button>
+              <Typography component='span' variant='h5' data-report-section-title sx={{ minWidth: 0 }}>
+                {active?.label}
+              </Typography>
+            </Stack>
+            <Typography role='status' aria-live='polite' variant='caption'>
               {saveStatusMessage}
             </Typography>
           </Stack>
-        }
+        )}
       />
 
       <Section index={0}>
@@ -664,6 +677,12 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
 }
 
 export function ReportPage({ id }: { id: number }) {
+  if (!Number.isInteger(id) || id <= 0) return <Alert severity='error'>La asignación indicada no es válida.</Alert>;
+
+  return <ReportWorkspacePage key={id} id={id} />;
+}
+
+function ReportWorkspacePage({ id }: { id: number }) {
   const [workspace, setWorkspace] = useState<ReportWorkspace>();
   const [error, setError] = useState(false);
   const [attempt, retry] = useState(0);
@@ -677,23 +696,20 @@ export function ReportPage({ id }: { id: number }) {
   useEffect(() => {
     let active = true;
 
-    if (Number.isInteger(id) && id > 0) {
-      getReportWorkspace(id).then(
-        (value) => {
-          if (active) setWorkspace(value);
-        },
-        () => {
-          if (active) setError(true);
-        },
-      );
-    }
+    getReportWorkspace(id).then(
+      (value) => {
+        if (active) setWorkspace(value);
+      },
+      () => {
+        if (active) setError(true);
+      },
+    );
 
     return () => {
       active = false;
     };
   }, [id, attempt]);
 
-  if (!Number.isInteger(id) || id <= 0) return <Alert severity='error'>La asignación indicada no es válida.</Alert>;
   if (error)
     return (
       <Alert severity='error' action={<Button onClick={reload}>Reintentar</Button>}>

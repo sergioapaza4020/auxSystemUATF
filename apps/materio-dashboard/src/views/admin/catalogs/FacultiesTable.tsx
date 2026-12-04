@@ -23,6 +23,7 @@ import {
   DataTableContainer,
   DataTableSurface,
   PaginationTable,
+  StatusChip,
   TableMessageRow,
   TableToolbar,
   TableAction,
@@ -230,7 +231,9 @@ export function FacultiesTable() {
 
                     <TableCell>{row.dean ? `${row.dean.name} ${row.dean.lastname}` : '—'}</TableCell>
 
-                    <TableCell>{row.isActive ? 'Activa' : 'Inactiva'}</TableCell>
+                    <TableCell>
+                      <StatusChip active={row.isActive} />
+                    </TableCell>
 
                     <TableCell>
                       <Stack direction='row' spacing={0.75} alignItems='center'>

@@ -1,3 +1,5 @@
+import { AuditLog } from 'src/entities/audit/audit-log.entity';
+import { AuditService } from '../audit/audit.service';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
@@ -97,9 +99,8 @@ databaseTest('Grade matrix HTTP and PostgreSQL regression', () => {
     grades = new GradesService(
       manager.getRepository(Grade),
       manager.getRepository(Enrollment),
-      manager.getRepository(GradeSchemeDetail),
-      manager.getRepository(Activity),
       enrollments,
+      new AuditService(),
     );
     user = {
       idUser: assistant.user.idUser,
@@ -174,6 +175,27 @@ databaseTest('Grade matrix HTTP and PostgreSQL regression', () => {
     expect(
       stored.find((grade) => grade.activity?.idActivity === activities[1].idActivity)?.score,
     ).toBe('70.00');
+    const audit = runner.manager.getRepository(AuditLog);
+    const events = await audit.findBy({ actorId: user.idUser, entityType: 'GRADE' });
+    expect(events).toHaveLength(5); // One fixture create and four HTTP changes.
+    expect(events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'CREATE',
+          enrollmentId: created.enrollmentId,
+          before: null,
+          after: expect.objectContaining({ score: '0' }) as unknown,
+        }),
+        expect.objectContaining({
+          action: 'UPDATE',
+          enrollmentId: updated.enrollmentId,
+          before: expect.objectContaining({ score: '80' }) as unknown,
+          after: expect.objectContaining({ score: '100' }) as unknown,
+        }),
+      ]),
+    );
+    await save(mixed).expect(200);
+    expect(await audit.count()).toBe(5);
   }, 60000);
   it('uses all active activities consistently in matrix, summary and individual grading', async () => {
     await runner.manager.getRepository(Grade).save({

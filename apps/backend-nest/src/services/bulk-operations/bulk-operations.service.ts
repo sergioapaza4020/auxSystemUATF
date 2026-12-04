@@ -175,6 +175,7 @@ export class BulkOperationsService {
       operation: BulkOperation,
       rows: BulkOperationRow[],
     ) => Promise<T>,
+    onComplete?: (manager: EntityManager, operation: BulkOperation) => Promise<void>,
   ) {
     this.validateIdentity(operationId, ownerId);
     return this.operations.manager.transaction('SERIALIZABLE', async (manager) => {
@@ -220,6 +221,7 @@ export class BulkOperationsService {
       operation.failedRows = 0;
       operation.completedAt = new Date();
       await manager.getRepository(BulkOperation).save(operation);
+      await onComplete?.(manager, operation);
       return result;
     });
   }
