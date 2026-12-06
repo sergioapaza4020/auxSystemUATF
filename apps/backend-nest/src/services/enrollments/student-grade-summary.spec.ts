@@ -135,7 +135,7 @@ describe('Student grade summary', () => {
     { count: 4, total: '200', expected: 50 },
     { count: 3, total: null, expected: 0 },
   ])(
-    'divides the graded total by all $count active activities',
+    'divides the graded total by the $count active activities that count toward the grade',
     async ({ count, total, expected }) => {
       const f = fixture();
       f.activities.getRawMany.mockResolvedValue([{ detailId: 1, count: String(count) }]);
@@ -146,10 +146,11 @@ describe('Student grade summary', () => {
       expect(result.students[0].details[0].rawScore).toBe(expected);
       expect(result.students[0].details[0].weightedScore).toBe(weightedScore(expected, 60, 0.2));
       expect(f.grades.addSelect).toHaveBeenCalledWith(
-        'SUM(grade.score) FILTER (WHERE grade.id_activity IS NOT NULL)',
+        'SUM(grade.score) FILTER (WHERE grade.id_activity IS NOT NULL AND activity.counts_toward_grade = true)',
         'activityTotal',
       );
       expect(f.activities.andWhere).toHaveBeenCalledWith('activity.isActive = true');
+      expect(f.activities.andWhere).toHaveBeenCalledWith('activity.countsTowardGrade = true');
     },
   );
   it.each([1, 0.5, 0])(

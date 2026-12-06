@@ -32,6 +32,8 @@ export function activityState(activity: Activity) {
     descriptionDigest: evaluationDigest(activity.description),
     publicationDate: activity.publicationDate ?? null,
     dueDate: activity.dueDate,
+    countsTowardGrade: activity.countsTowardGrade ?? true,
+    includeInReport: activity.includeInReport ?? true,
     isActive: activity.isActive,
   };
 }

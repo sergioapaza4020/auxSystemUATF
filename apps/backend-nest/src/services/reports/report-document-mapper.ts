@@ -9,7 +9,7 @@ import type { ReportsService } from './reports.service';
 import { reportClassHasEvidence, resolvePresentationRecipient } from './report-review';
 import { assistantGradeItemLabel } from '@repo/grade-calculations/assistant-grade-items';
 import { formatReportContactLinks } from './report-contact-links';
-import { averageScores, weightedScore } from '@repo/grade-calculations';
+import { weightedScore } from '@repo/grade-calculations';
 import { attendanceSummary } from '@common/utils/attendance-summary';
 import { AttendanceStatus } from '@common/enums/attendanceStatus';
 import {
@@ -162,8 +162,7 @@ export class ReportDocumentMapper {
                 ({ idActivity }) =>
                   practiceScores.get(`${student.idEnrollment}:${idActivity}`) ?? null,
               );
-              const percentage =
-                practiceResult?.rawScore ?? averageScores(scores, practiceActivities.length);
+              const percentage = practiceResult?.rawScore ?? null;
               return {
                 enrollmentId: student.idEnrollment,
                 student: student.name,

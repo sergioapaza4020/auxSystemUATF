@@ -6,7 +6,12 @@ import { GradeItem } from 'src/entities/grade-items/grade-items.entity';
 import { RecordStatus } from 'src/dtos/common/status-query.dto';
 import { withActiveActivities } from '@common/utils/active-activities';
 import { statusFilter } from '@common/utils/status-filter';
-import { validateAssistantGradeItems } from '@common/utils/assistant-grade-items';
+import { isAssistantGradeItem } from '@repo/grade-calculations/assistant-grade-items';
+import { Course } from 'src/entities/courses/courses.entity';
+import {
+  normalizeEvaluationName,
+  validateAssistantGradeItems,
+} from '@common/utils/assistant-grade-items';
 import {
   BadRequestException,
   ConflictException,
@@ -15,9 +20,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, EntityManager } from 'typeorm';
+import { Repository, DataSource, EntityManager, IsNull, QueryFailedError } from 'typeorm';
 import { AuditService } from '../audit/audit.service';
-import { evaluationContext, readScheme, recordEvaluation, schemeState } from './evaluation-audit';
+import {
+  evaluationContext,
+  evaluationName,
+  readScheme,
+  recordEvaluation,
+  schemeState,
+} from './evaluation-audit';
 
 import { CourseRelations } from '@common/enums/courseRelations';
 
@@ -40,6 +51,84 @@ export class AssistantGradeSchemesService {
     private readonly dataSource: DataSource,
     private readonly audit: AuditService,
   ) {}
+
+  async getTypes(idAssistant: number, idCourse: number, idEnrollment?: number) {
+    const enrollment = await this.getAssistantEnrollment(idAssistant, idCourse, idEnrollment);
+    const items = await this.dataSource.getRepository(GradeItem).find({
+      where: [
+        { scopeCourseId: IsNull(), isActive: true },
+        {
+          scopeCourseId: idCourse,
+          scopeSemesterId: enrollment.semester.idSemester,
+          isActive: true,
+        },
+      ],
+      order: { name: 'ASC' },
+    });
+    return items.filter((item) => item.scopeCourseId != null || isAssistantGradeItem(item));
+  }
+
+  async createType(idAssistant: number, idCourse: number, name: string, idEnrollment?: number) {
+    const normalizedName = normalizeEvaluationName(name);
+    if (!normalizedName)
+      throw new BadRequestException('Escribe un nombre para el tipo de evaluación.');
+    const duplicate = () =>
+      new ConflictException(
+        'Ya existe un tipo de evaluación con ese nombre. Puedes utilizar el existente.',
+      );
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const enrollment = await this.getAssistantEnrollment(
+          idAssistant,
+          idCourse,
+          idEnrollment,
+          manager,
+        );
+        await manager.getRepository(Course).findOneOrFail({
+          where: { idCourse },
+          lock: { mode: 'pessimistic_write' },
+        });
+        const repository = manager.getRepository(GradeItem);
+        const scopeSemesterId = enrollment.semester.idSemester;
+        const items = await repository.find({
+          where: [{ scopeCourseId: IsNull() }, { scopeCourseId: idCourse, scopeSemesterId }],
+          withDeleted: true,
+        });
+        if (
+          isAssistantGradeItem({ name }) ||
+          items.some((item) => normalizeEvaluationName(item.name) === normalizedName)
+        )
+          throw duplicate();
+        const item = await repository.save(
+          repository.create({
+            name: name.normalize('NFC').trim().replace(/\s+/gu, ' '),
+            normalizedName,
+            scopeCourseId: idCourse,
+            scopeSemesterId,
+            createdBy: idAssistant,
+          }),
+        );
+        await recordEvaluation(this.audit, manager, idAssistant, {
+          entityType: 'GRADE_ITEM',
+          entityId: item.idGradeItem,
+          context: evaluationContext(enrollment),
+          before: null,
+          after: { ...evaluationName(item.name), isActive: item.isActive },
+        });
+        return item;
+      });
+    } catch (error) {
+      const driver: unknown = error instanceof QueryFailedError ? error.driverError : null;
+      if (
+        driver &&
+        typeof driver === 'object' &&
+        'constraint' in driver &&
+        driver.constraint === 'uq_grade_item_context_name'
+      )
+        throw duplicate();
+      throw error;
+    }
+  }
 
   async getMyScheme(
     idAssistant: number,
@@ -99,7 +188,14 @@ export class AssistantGradeSchemesService {
       }
 
       this.validatePercentages(dto);
-      await validateAssistantGradeItems(manager, dto.details);
+      await validateAssistantGradeItems(
+        manager,
+        dto.details,
+        enrollment.semester && {
+          courseId: idCourse,
+          semesterId: enrollment.semester.idSemester,
+        },
+      );
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
       const detailRepository = manager.getRepository(GradeSchemeDetail);
 
@@ -174,7 +270,7 @@ export class AssistantGradeSchemesService {
         },
         lock: { mode: 'pessimistic_write', tables: ['grade_schemes'] },
         relations: {
-          assistantEnrollment: true,
+          assistantEnrollment: { course: true, semester: true },
         },
       });
 
@@ -182,7 +278,16 @@ export class AssistantGradeSchemesService {
         throw new NotFoundException('Configuración del auxiliar no encontrada');
       }
 
-      await validateAssistantGradeItems(manager, dto.details);
+      const owner = scheme.assistantEnrollment;
+      await validateAssistantGradeItems(
+        manager,
+        dto.details,
+        owner?.course &&
+          owner.semester && {
+            courseId: owner.course.idCourse,
+            semesterId: owner.semester.idSemester,
+          },
+      );
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
       const detailRepository = manager.getRepository(GradeSchemeDetail);
 

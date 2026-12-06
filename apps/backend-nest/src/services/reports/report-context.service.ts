@@ -245,6 +245,7 @@ export class ReportContextService {
           where: {
             isActive: true,
             deletedAt: IsNull(),
+            includeInReport: true,
             gradeSchemeDetail: {
               idGradeSchemeDetail: In(criterionIds),
             },

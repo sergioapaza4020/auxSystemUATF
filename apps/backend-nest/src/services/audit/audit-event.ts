@@ -86,6 +86,8 @@ const fields = {
     descriptionDigest: 'digest',
     publicationDate: 'calendarDay',
     dueDate: 'calendarDay',
+    countsTowardGrade: 'boolean',
+    includeInReport: 'boolean',
     isActive: 'boolean',
   },
 } as const;

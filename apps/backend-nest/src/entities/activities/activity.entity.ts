@@ -18,6 +18,12 @@ export class Activity extends BaseEntity {
   @OneToMany(() => Grade, (grade) => grade.activity)
   grades: Grade[];
 
+  @Column({ name: 'counts_toward_grade', default: true })
+  countsTowardGrade: boolean;
+
+  @Column({ name: 'include_in_report', default: true })
+  includeInReport: boolean;
+
   @Column({ name: 'name' })
   name: string;
 

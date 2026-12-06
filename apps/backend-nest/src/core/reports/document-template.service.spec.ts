@@ -661,7 +661,7 @@ describe('Official DOCX templates', () => {
   });
 
   it.each(['Juan Pérez', 'Lic. María Flores', 'Dr. Carlos Rojas'])(
-    'prints the registered teacher name %s in the individual label and ZIP',
+    'prints the registered teacher name %s in the label and DSA downloads and in the ZIP',
     async (teacher) => {
       const expected = { contextKey: '1:1:1:1:1', version: 0 };
       const app = await Test.createTestingModule({
@@ -681,10 +681,10 @@ describe('Official DOCX templates', () => {
           {
             provide: ReportDocumentMapper,
             useValue: {
-              fromWorkspace: (_workspace: unknown, type: ReportDocumentType) =>
-                type === 'label'
-                  ? { ...base, type, career, identity: { ...base.identity, teacher } }
-                  : fixture(type),
+              fromWorkspace: (_workspace: unknown, type: ReportDocumentType) => ({
+                ...fixture(type),
+                identity: { ...base.identity, teacher },
+              }),
             },
           },
         ],
@@ -719,6 +719,19 @@ describe('Official DOCX templates', () => {
         expect(xml.match(/<wp:extent\b[^>]*\bcy="1885950"/g)).toHaveLength(2);
         expect(xml.match(/height:148\.5pt;/g)).toHaveLength(2);
         expect(xml).toContain('<wp:posOffset>1996440</wp:posOffset>');
+
+        const dsa = await controller.download(user, 1, 'dsa', expected);
+        const dsaPackage = await JSZip.loadAsync(await buffer(dsa.getStream()), {
+          checkCRC32: true,
+        });
+        const archivedDsa = await JSZip.loadAsync(
+          await archive.file('03_Informe_DSA.docx')!.async('nodebuffer'),
+          { checkCRC32: true },
+        );
+        const dsaXml = await dsaPackage.file('word/document.xml')!.async('string');
+
+        expect(paragraphs(dsaXml).filter((line) => line.includes(teacher))).toEqual([teacher]);
+        expect(dsaXml).toBe(await archivedDsa.file('word/document.xml')!.async('string'));
       } finally {
         await app.close();
       }

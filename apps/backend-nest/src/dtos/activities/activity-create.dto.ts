@@ -1,7 +1,23 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 
 export class ActivityCreateDto {
+  @IsOptional()
+  @IsBoolean()
+  countsTowardGrade?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  includeInReport?: boolean;
+
   @ApiProperty()
   @IsInt()
   @Min(1)

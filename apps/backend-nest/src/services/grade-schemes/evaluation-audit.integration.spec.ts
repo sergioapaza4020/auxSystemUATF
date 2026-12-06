@@ -28,18 +28,29 @@ import { AssistantGradeSchemesService } from './assistant-grade-schemes.service'
 import { GradeSchemesService } from './grade-schemes.service';
 
 const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
-const dto = (name: string, first = 60) => ({
-  name,
-  description: 'Private description fixture',
-  details: [
-    { gradeItem: { idGradeItem: 1 }, percentage: first, permissionWeight: 1, order: 1 },
-    { gradeItem: { idGradeItem: 2 }, percentage: 100 - first, permissionWeight: 0.5, order: 2 },
-  ],
-});
 const actorId = 1;
 
 (pgBin ? describe : describe.skip)('Evaluation audit in disposable PostgreSQL', () => {
   let database: Awaited<ReturnType<typeof createAcademicTestDatabase>>;
+  let attendanceGradeItemId: number;
+  const dto = (name: string, first = 60) => ({
+    name,
+    description: 'Private description fixture',
+    details: [
+      {
+        gradeItem: { idGradeItem: database.practicalGradeItemId },
+        percentage: first,
+        permissionWeight: 1,
+        order: 1,
+      },
+      {
+        gradeItem: { idGradeItem: attendanceGradeItemId },
+        percentage: 100 - first,
+        permissionWeight: 0.5,
+        order: 2,
+      },
+    ],
+  });
   const audit = new AuditService();
   const services = (manager = database.source.manager, source = database.source) => ({
     activities: new ActivitiesService(manager.getRepository(Activity), audit),
@@ -68,10 +79,8 @@ const actorId = 1;
   beforeAll(async () => {
     database = await createAcademicTestDatabase(pgBin!);
     expect(await database.source.showMigrations()).toBe(false);
-    await database.source.query(
-      "UPDATE grade_items SET name = 'Prácticas' WHERE id_grade_item = 1",
-    );
-    await database.source.query("INSERT INTO grade_items(name) VALUES ('Asistencia')");
+    const attendance = await database.source.getRepository(GradeItem).save({ name: 'Asistencia' });
+    attendanceGradeItemId = attendance.idGradeItem;
   }, 120000);
 
   afterAll(async () => {
@@ -141,6 +150,8 @@ const actorId = 1;
     await activities.update(id, actorId, {
       name: 'Synthetic activity revised',
       dueDate: '2026-10-30',
+      countsTowardGrade: false,
+      includeInReport: false,
     });
     process.stdout.write(`AUDIT activity edit ms ${performance.now() - updateStart}\n`);
     await activities.delete(id, actorId);
@@ -162,9 +173,15 @@ const actorId = 1;
           criterionId: 1,
           isActive: true,
           dueDate: '2026-10-20',
+          countsTowardGrade: true,
+          includeInReport: true,
         },
       },
-      { action: 'UPDATE', before: { dueDate: '2026-10-20' }, after: { dueDate: '2026-10-30' } },
+      {
+        action: 'UPDATE',
+        before: { dueDate: '2026-10-20', countsTowardGrade: true, includeInReport: true },
+        after: { dueDate: '2026-10-30', countsTowardGrade: false, includeInReport: false },
+      },
       { action: 'UPDATE', before: { isActive: true }, after: { isActive: false } },
       { action: 'UPDATE', before: { isActive: false }, after: { isActive: true } },
     ]);
@@ -236,7 +253,7 @@ const actorId = 1;
     expect(JSON.stringify(events)).not.toContain('Private description fixture');
     const removed = {
       ...dto('Synthetic weights'),
-      details: [{ gradeItem: { idGradeItem: 2 }, percentage: 100, order: 1 }],
+      details: [{ gradeItem: { idGradeItem: attendanceGradeItemId }, percentage: 100, order: 1 }],
     };
     await expect(schemes.update(id, removed, actorId)).rejects.toMatchObject({ status: 409 });
     expect(await notes.find()).toEqual(beforeGrades);
@@ -245,7 +262,9 @@ const actorId = 1;
     )!.idGradeSchemeDetail;
     const removeSecond = {
       ...removed,
-      details: [{ ...removed.details[0], gradeItem: { idGradeItem: 1 } }],
+      details: [
+        { ...removed.details[0], gradeItem: { idGradeItem: database.practicalGradeItemId } },
+      ],
     };
     const activities = database.source.getRepository(Activity);
     const activity = await activities.save({
@@ -283,7 +302,7 @@ const actorId = 1;
     await assistant.update(actorId, 1, {
       ...dto('Assistant weights'),
       assistantPercentage: 25,
-      details: [{ gradeItem: { idGradeItem: 2 }, percentage: 100, order: 1 }],
+      details: [{ gradeItem: { idGradeItem: attendanceGradeItemId }, percentage: 100, order: 1 }],
       deactivateDetailIds: [1],
     });
     await assistant.delete(actorId, 1);
@@ -339,10 +358,14 @@ const actorId = 1;
     expect(await source.getRepository(Activity).existsBy({ name: 'Rejected activity' })).toBe(
       false,
     );
-    await rejectAudit('GRADE_ITEM', () => items.update(1, { name: 'Rejected item' }, actorId));
-    expect(await source.getRepository(GradeItem).findOneByOrFail({ idGradeItem: 1 })).toMatchObject(
-      { name: 'Prácticas' },
+    await rejectAudit('GRADE_ITEM', () =>
+      items.update(database.practicalGradeItemId, { name: 'Rejected item' }, actorId),
     );
+    expect(
+      await source
+        .getRepository(GradeItem)
+        .findOneByOrFail({ idGradeItem: database.practicalGradeItemId }),
+    ).toMatchObject({ name: 'Prácticas' });
     const scheme = await schemes.create(dto('Rollback weights'), actorId);
     await rejectAudit('GRADE_SCHEME', () =>
       schemes.update(scheme.idGradeScheme, dto('Rejected weights', 70), actorId),
@@ -470,7 +493,7 @@ const actorId = 1;
       enrollmentId,
     );
     const detailId = scheme!.details.find(
-      (detail) => detail.gradeItem.idGradeItem === 1,
+      (detail) => detail.gradeItem.idGradeItem === database.practicalGradeItemId,
     )!.idGradeSchemeDetail;
     const activity = await activities.create(2, actorId, {
       name: 'Grade and rule race',

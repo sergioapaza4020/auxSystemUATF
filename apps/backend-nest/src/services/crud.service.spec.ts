@@ -3,7 +3,7 @@ import { AuditService } from './audit/audit.service';
 import { BadRequestException, ConflictException, ForbiddenException, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import * as bcrypt from 'bcrypt';
@@ -141,8 +141,12 @@ describe('CRUD service behavior', () => {
         await service.getAll(status);
         expect(repo(listEntities[index]).find).toHaveBeenCalledWith(
           expect.objectContaining({
-            where:
-              status === RecordStatus.ALL ? {} : { isActive: status !== RecordStatus.INACTIVE },
+            where: {
+              ...(status === RecordStatus.ALL
+                ? {}
+                : { isActive: status !== RecordStatus.INACTIVE }),
+              ...(service === items ? { scopeCourseId: IsNull() } : {}),
+            },
           }),
         );
       }
@@ -254,7 +258,9 @@ describe('CRUD service behavior', () => {
       isActive: true,
     });
     await items.create({ name: 'Exam' }, 10);
-    expect(repo(GradeItem).findOne).toHaveBeenCalledWith({ where: { name: 'Exam' } });
+    expect(repo(GradeItem).findOne).toHaveBeenCalledWith({
+      where: { name: 'Exam', scopeCourseId: IsNull() },
+    });
     expect(repo(GradeItem).save).toHaveBeenCalledWith({ name: 'Exam', createdBy: 10 });
   });
 

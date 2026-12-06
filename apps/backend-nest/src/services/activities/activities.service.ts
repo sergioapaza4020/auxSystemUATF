@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { ActivityCreateDto } from 'src/dtos/activities/activity-create.dto';
 import { ActivityUpdateDto } from 'src/dtos/activities/activity-update.dto';
+import { Grade } from 'src/entities/grades/grades.entity';
 import { Activity } from 'src/entities/activities/activity.entity';
 import { Enrollment } from 'src/entities/enrollments/enrollments.entity';
 import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
@@ -153,6 +154,7 @@ export class ActivitiesService {
         where: {
           idGradeSchemeDetail: dto.gradeSchemeDetailId,
           gradeScheme: {
+            isActive: true,
             assistantEnrollment: {
               idEnrollment: enrollment.idEnrollment,
             },
@@ -172,6 +174,8 @@ export class ActivitiesService {
       const activity = manager.getRepository(Activity).create({
         gradeSchemeDetail: detail,
         name: dto.name,
+        countsTowardGrade: dto.countsTowardGrade ?? true,
+        includeInReport: dto.includeInReport ?? true,
         description: dto.description,
         publicationDate: dto.publicationDate ?? null,
         dueDate: dto.dueDate,
@@ -273,6 +277,22 @@ export class ActivitiesService {
         activity.isActive = false;
         activity.deletedBy = idUser;
       } else {
+        if (
+          dto?.countsTowardGrade != null &&
+          dto.countsTowardGrade !== activity.countsTowardGrade
+        ) {
+          const hasGrades = await manager.getRepository(Grade).existsBy({
+            gradeSchemeDetail: {
+              idGradeSchemeDetail: activity.gradeSchemeDetail.idGradeSchemeDetail,
+            },
+          });
+          if (hasGrades)
+            throw new ConflictException(
+              'El criterio ya tiene notas. Cambiar esta opción afectaría el promedio.',
+            );
+          activity.countsTowardGrade = dto.countsTowardGrade;
+        }
+        if (dto?.includeInReport != null) activity.includeInReport = dto.includeInReport;
         if (dto?.name !== undefined) activity.name = dto.name;
         if (dto?.description !== undefined) activity.description = dto.description;
         if (dto?.publicationDate !== undefined) activity.publicationDate = dto.publicationDate;

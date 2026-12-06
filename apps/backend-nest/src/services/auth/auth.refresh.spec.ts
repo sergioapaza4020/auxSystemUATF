@@ -76,7 +76,7 @@ describe('Refresh authentication flow', () => {
     remove: jest.fn(),
   };
   const users = {
-    getOneById: jest.fn(() => Promise.resolve(user)),
+    getOneById: jest.fn<Promise<User>, []>(),
     getForAuthentication: jest.fn<Promise<User | null>, [string]>(),
   };
 
@@ -97,6 +97,8 @@ describe('Refresh authentication flow', () => {
       ],
     });
     jest.clearAllMocks();
+    users.getOneById.mockReset().mockResolvedValue(user);
+    users.getForAuthentication.mockReset();
     repository.find.mockReset();
     repository.findOne.mockReset();
     repository.update.mockReset().mockResolvedValue({ affected: 1 });

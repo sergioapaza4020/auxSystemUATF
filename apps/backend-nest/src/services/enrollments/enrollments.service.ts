@@ -622,6 +622,7 @@ export class EnrollmentsService {
         .where('detail.id_grade_scheme = :schemeId', { schemeId: scheme.idGradeScheme })
         .andWhere('activity.deletedAt IS NULL')
         .andWhere('activity.isActive = true')
+        .andWhere('activity.countsTowardGrade = true')
         .groupBy('activity.id_grade_scheme_detail')
         .getRawMany<{ detailId: number; count: string }>();
     const readGradeScores = () =>
@@ -630,7 +631,10 @@ export class EnrollmentsService {
         .createQueryBuilder('grade')
         .select('grade.id_enrollment', 'enrollmentId')
         .addSelect('grade.id_grade_scheme_detail', 'detailId')
-        .addSelect('SUM(grade.score) FILTER (WHERE grade.id_activity IS NOT NULL)', 'activityTotal')
+        .addSelect(
+          'SUM(grade.score) FILTER (WHERE grade.id_activity IS NOT NULL AND activity.counts_toward_grade = true)',
+          'activityTotal',
+        )
         .addSelect('MAX(grade.score) FILTER (WHERE grade.id_activity IS NULL)', 'directScore')
         .innerJoin('grade.gradeSchemeDetail', 'detail')
         .leftJoin('grade.activity', 'activity')

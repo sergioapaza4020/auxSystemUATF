@@ -1,4 +1,5 @@
 import { createSeedTestDatabase } from './seeders-postgres';
+import { GradeItem } from '../src/entities/grade-items/grade-items.entity';
 
 /** Synthetic academic data on a cluster whose ownership was verified by the shared helper. */
 export async function createAcademicTestDatabase(pgBin: string) {
@@ -18,12 +19,17 @@ export async function createAcademicTestDatabase(pgBin: string) {
     );
     await source.query(`INSERT INTO enrollments(id_user,id_course,id_semester,role)
       VALUES(1,1,1,'ASSISTANT'),(2,1,1,'STUDENT'),(3,1,1,'STUDENT'),(4,2,1,'STUDENT')`);
-    await source.query(`INSERT INTO grade_items(name) VALUES('Synthetic practical criterion')`);
+    const { idGradeItem: practicalGradeItemId } = await source
+      .getRepository(GradeItem)
+      .save({ name: 'Prácticas' });
     await source.query(`INSERT INTO grade_schemes(name,id_assistant_enrollment,assistant_percentage)
       VALUES('Synthetic academic scheme',1,20)`);
-    await source.query(`INSERT INTO grade_scheme_details(id_grade_scheme,id_grade_item,percentage,"order")
-      VALUES(1,1,100,1)`);
-    return database;
+    await source.query(
+      `INSERT INTO grade_scheme_details(id_grade_scheme,id_grade_item,percentage,"order")
+       VALUES(1,$1,100,1)`,
+      [practicalGradeItemId],
+    );
+    return { ...database, practicalGradeItemId };
   } catch (error: unknown) {
     await database.close();
     throw error;

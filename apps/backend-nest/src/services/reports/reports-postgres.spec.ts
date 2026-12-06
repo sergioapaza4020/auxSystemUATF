@@ -486,11 +486,11 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
   it('matches the shared grade calculation for partial activities and registered zero', async () => {
     const api = request(app.getHttpServer());
     await database.source.query(`
-      INSERT INTO grade_items(id_grade_item,name) VALUES (1,'Prácticas');
       INSERT INTO grade_schemes(id_grade_scheme,name,id_assistant_enrollment,assistant_percentage)
         VALUES (1,'Evaluación del auxiliar',1,20);
+      WITH item AS (INSERT INTO grade_items(name) VALUES ('Prácticas') RETURNING id_grade_item)
       INSERT INTO grade_scheme_details(id_grade_scheme_detail,id_grade_scheme,id_grade_item,percentage,"order")
-        VALUES (1,1,1,100,1);
+        SELECT 1,1,id_grade_item,100,1 FROM item;
       INSERT INTO activities(id_activity,id_grade_scheme_detail,name,due_date)
         VALUES (1,1,'Práctica 1','2026-05-05'),(2,1,'Práctica 2','2026-05-10');
       INSERT INTO grades(id_enrollment,id_grade_scheme_detail,id_activity,score) VALUES (5,1,1,0);
@@ -594,10 +594,10 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
     expect(await database.source.getRepository(Attendance).count()).toBe(1);
 
     await database.source.query(`
-      INSERT INTO grade_items(id_grade_item,name) VALUES (2,'Asistencia');
       UPDATE grade_scheme_details SET percentage=60 WHERE id_grade_scheme_detail=1;
+      WITH item AS (INSERT INTO grade_items(name) VALUES ('Asistencia') RETURNING id_grade_item)
       INSERT INTO grade_scheme_details(id_grade_scheme_detail,id_grade_scheme,id_grade_item,percentage,"order")
-        VALUES (2,1,2,40,2);
+        SELECT 2,1,id_grade_item,40,2 FROM item;
       DELETE FROM grades WHERE id_enrollment=5 AND id_activity=2;
     `);
 

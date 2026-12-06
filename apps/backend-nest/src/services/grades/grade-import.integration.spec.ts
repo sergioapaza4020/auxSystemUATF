@@ -60,9 +60,10 @@ isolated('Importación de notas con PostgreSQL aislado', () => {
     database = await createAcademicTestDatabase(pgBin!);
     const { source } = database;
     await source.query(`UPDATE users SET ru = '000' || id_user::text`);
-    await source.query(`INSERT INTO grade_items(name) VALUES ('Asistencia')`);
     await source.query(
-      `INSERT INTO grade_scheme_details(id_grade_scheme,id_grade_item,percentage,"order") VALUES(1,2,0,2)`,
+      `WITH item AS (INSERT INTO grade_items(name) VALUES ('Asistencia') RETURNING id_grade_item)
+       INSERT INTO grade_scheme_details(id_grade_scheme,id_grade_item,percentage,"order")
+       SELECT 1,id_grade_item,0,2 FROM item`,
     );
     const enrollment = source.getRepository(Enrollment);
     const activity = source.getRepository(Activity);
