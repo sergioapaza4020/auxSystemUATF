@@ -127,7 +127,12 @@ export function AttendanceSessionToolbar({
             </Button>
           )}
           {(session?.mode === 'QR' || session?.mode === 'GEOLOCATION_QR') && session.state === 'OPEN' && onShowQr && (
-            <Button variant='contained' onClick={onShowQr} disabled={saving || hasChanges}>
+            <Button
+              data-tour='assistant-attendance-qr'
+              variant='contained'
+              onClick={onShowQr}
+              disabled={saving || hasChanges}
+            >
               Mostrar QR
             </Button>
           )}
@@ -136,6 +141,7 @@ export function AttendanceSessionToolbar({
             startIcon={<AddOutlinedIcon />}
             disabled={saving || !canCreate || !selectedDate}
             onClick={onCreateSession}
+            data-tour={canCreate && selectedDate ? 'assistant-attendance-create' : undefined}
           >
             Nueva sesión
           </Button>

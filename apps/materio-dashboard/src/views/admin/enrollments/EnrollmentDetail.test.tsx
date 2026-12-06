@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Box, Grid } from '@mui/material';
 
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import SectionNavigation from '@/components/SectionNavigation';
 import { UserRole } from '@/enums/userRole';
 import type { IEnrollment } from '@/interfaces/enrollments/enrollment.interface';
@@ -19,6 +20,8 @@ import { StudentEnrollmentView } from './grades-card/StudentEnrollmentView';
 
 const mocks = vi.hoisted(() => ({
   push: vi.fn(),
+  roles: ['SUPERADMIN'],
+  permissions: [] as string[],
   createActivity: vi.fn(),
   updateActivity: vi.fn(),
   removeActivity: vi.fn(),
@@ -34,7 +37,9 @@ vi.mock('react', async () => ({
   useCallback: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
-vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { roles: ['SUPERADMIN'], permissions: [] } }) }));
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({ user: { roles: mocks.roles, permissions: mocks.permissions } }),
+}));
 vi.mock('@/hooks/grade-items', () => ({ useGradeItems: () => ({ gradeItems: [], loading: false }) }));
 vi.mock('@/hooks/activities/useActivities', () => ({
   useActivities: () => ({
@@ -96,8 +101,55 @@ function fixture() {
 
 const one = <P,>(tree: React.ReactNode, type: unknown) => elements<P>(tree, type)[0].props;
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.roles = ['SUPERADMIN'];
+  mocks.permissions = [];
+  mocks.roster.loading = false;
+});
 describe('Assistant subject detail', () => {
+  it.each([['ASSISTANT'], ['STUDENT', 'ASSISTANT']])('selects the tour by enrollment for %j', (...roles) => {
+    mocks.roles = roles;
+    const h = fixture();
+
+    expect(one<React.ComponentProps<typeof TourLauncher>>(h.render(), TourLauncher).id).toBe('assistant-course');
+    h.props.enrollment.role = UserRole.STUDENT;
+    expect(EnrollmentDetail(h.props).type).toBe(StudentEnrollmentView);
+    h.unmount();
+  });
+
+  it('excludes actions without permissions and waits for an authorized empty roster', () => {
+    mocks.roles = ['ASSISTANT'];
+    mocks.permissions = [
+      'enrollment.get-students-by-enrollment',
+      'assistant-grade-scheme.get-one',
+      'grade-item.get-all',
+    ];
+    mocks.roster.loading = true;
+    const h = fixture();
+
+    const roster = () =>
+      elements<Record<string, unknown>>(h.render(), Box).find(
+        ({ props }) => props.id === 'assistant-enrollment-students',
+      )?.props;
+
+    expect(roster()).toMatchObject({ 'data-tour-pending': '' });
+    mocks.roster.loading = false;
+    expect(roster()).toMatchObject({ 'data-tour-pending': undefined });
+
+    const tree = h.render();
+    const card = one<React.ComponentProps<typeof EnrollmentStudentsCard>>(tree, EnrollmentStudentsCard);
+
+    expect(card.onManageGrades).toBeUndefined();
+    expect(card.guideAttendance).toBe(false);
+    expect(card.guideRoster).toBe(true);
+    expect(
+      one<React.ComponentProps<typeof AssistantGradeSchemeCard>>(tree, AssistantGradeSchemeCard).guideConfiguration,
+    ).toBe(false);
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(h.props.onUpdateAssistantGradeScheme).not.toHaveBeenCalled();
+    h.unmount();
+  });
   it('links to the mounted evaluation and roster in order', () => {
     const h = fixture();
     const tree = h.render();
@@ -150,6 +202,7 @@ describe('Assistant subject detail', () => {
     let dialog = one<React.ComponentProps<typeof AssistantGradeSchemeDialog>>(h.render(), AssistantGradeSchemeDialog);
 
     expect(dialog.open).toBe(true);
+    expect(elements(h.render(), TourLauncher)).toHaveLength(0);
     expect(dialog.initialValue?.assistantPercentage).toBe(20);
     const data = { assistantPercentage: 20, name: 'Actualizada', details: [] };
 

@@ -51,6 +51,8 @@ interface EnrollmentStudentsCardProps {
   onSelectStudent: (student: IEnrollmentStudent) => void;
 
   onManageAttendance: () => void;
+  guideAttendance?: boolean;
+  guideRoster?: boolean;
   onImportStudents?: () => void;
   onManageGrades?: () => void;
 }
@@ -67,6 +69,8 @@ export function EnrollmentStudentsCard({
   loading,
   onSelectStudent,
   onManageAttendance,
+  guideAttendance,
+  guideRoster,
   onImportStudents,
   onManageGrades,
 }: EnrollmentStudentsCardProps) {
@@ -84,6 +88,7 @@ export function EnrollmentStudentsCard({
   );
 
   const details = summary?.scheme?.details ?? [];
+  const rosterTarget = guideRoster && !summaryError ? 'assistant-course-students' : undefined;
   const [search, setSearch] = useState('');
 
   const filteredStudents = useMemo(() => {
@@ -184,7 +189,12 @@ export function EnrollmentStudentsCard({
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             {onManageGrades && (
-              <Button variant='outlined' onClick={onManageGrades} startIcon={<i className='ri-table-line' />}>
+              <Button
+                data-tour='assistant-course-grades'
+                variant='outlined'
+                onClick={onManageGrades}
+                startIcon={<i className='ri-table-line' />}
+              >
                 Gestionar calificaciones
               </Button>
             )}
@@ -195,6 +205,7 @@ export function EnrollmentStudentsCard({
             )}
             <Button
               variant='contained'
+              data-tour={guideAttendance ? 'assistant-course-attendance' : undefined}
               onClick={onManageAttendance}
               startIcon={<i className='ri-calendar-check-line' />}
             >
@@ -266,6 +277,7 @@ export function EnrollmentStudentsCard({
           </Stack>
         ) : summaryError && filteredStudents.length === 0 ? null : filteredStudents.length === 0 ? (
           <Box
+            data-tour={rosterTarget}
             sx={{
               py: 7,
               px: 3,
@@ -291,7 +303,7 @@ export function EnrollmentStudentsCard({
           </Box>
         ) : (
           <>
-            <DataTableContainer sx={{ overflowX: 'auto' }}>
+            <DataTableContainer data-tour={rosterTarget} sx={{ overflowX: 'auto' }}>
               <Table
                 size='small'
                 sx={{

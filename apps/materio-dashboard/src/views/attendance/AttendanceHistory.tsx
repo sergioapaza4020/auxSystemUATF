@@ -110,7 +110,7 @@ export function AttendanceHistory({
         />
       </TableToolbar>
 
-      <Box sx={{ p: 2 }}>
+      <Box data-tour={!loading ? 'assistant-attendance-history' : undefined} sx={{ p: 2 }}>
         {loading && <LinearProgress />}
         {loading && !sessions.length ? (
           <PageLoading minHeight={0} sx={{ p: 4 }} />
@@ -120,7 +120,12 @@ export function AttendanceHistory({
               No hay sesiones de asistencia registradas.
             </Typography>
             {onCreateSession && (
-              <Button variant='outlined' disabled={disabled} onClick={onCreateSession}>
+              <Button
+                data-tour={!disabled ? 'assistant-attendance-history-create' : undefined}
+                variant='outlined'
+                disabled={disabled}
+                onClick={onCreateSession}
+              >
                 Crear primera sesión
               </Button>
             )}

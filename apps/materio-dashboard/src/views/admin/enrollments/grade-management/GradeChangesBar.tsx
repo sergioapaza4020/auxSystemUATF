@@ -56,6 +56,7 @@ export function GradeChangesBar({
           {!!invalidCount && (
             <Chip
               color='error'
+              data-tour='assistant-grades-errors'
               variant='tonal'
               label={`${invalidCount} ${invalidCount === 1 ? 'valor inválido' : 'valores inválidos'}`}
               icon={<i className='ri-error-warning-line' />}
@@ -68,6 +69,7 @@ export function GradeChangesBar({
           </Button>
           <Button
             variant='contained'
+            data-tour={!disabled ? 'assistant-grades-save' : undefined}
             disabled={disabled || saving || !!invalidCount || count > 1000}
             onClick={onSave}
             startIcon={saving ? <CircularProgress size={16} color='inherit' /> : <i className='ri-save-line' />}

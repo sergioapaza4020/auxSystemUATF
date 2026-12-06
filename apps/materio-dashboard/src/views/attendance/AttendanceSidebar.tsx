@@ -182,7 +182,11 @@ export function AttendanceSidebar(props: Props) {
           spacing={1}
           sx={{ mb: 2 }}
         >
-          <Typography variant='h6' fontWeight={700}>
+          <Typography
+            variant='h6'
+            fontWeight={700}
+            data-tour={!props.loading ? 'assistant-attendance-recent' : undefined}
+          >
             Historial rápido
           </Typography>
           <Button size='small' onClick={props.onViewHistory} endIcon={<ArrowForwardOutlinedIcon fontSize='small' />}>

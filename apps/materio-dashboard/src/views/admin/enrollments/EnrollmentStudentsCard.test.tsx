@@ -112,6 +112,18 @@ function find(
 }
 
 describe('Student grade table', () => {
+  it('marks only the roster results in populated and empty states', () => {
+    for (const rows of [students, []]) {
+      const { tree } = harness({ students: rows, guideRoster: true }).render();
+      const targets = find(tree, (node) => node.props['data-tour'] === 'assistant-course-students');
+
+      expect(targets).toHaveLength(1);
+      expect(find(targets[0], (node) => node.props.children === 'Tomar asistencia')).toHaveLength(0);
+    }
+
+    expect(harness({ guideRoster: true, loading: true }).render().html).not.toContain('assistant-course-students');
+  });
+
   it('generates columns from the scheme and preserves identity and actions', () => {
     const { html } = harness().render();
 

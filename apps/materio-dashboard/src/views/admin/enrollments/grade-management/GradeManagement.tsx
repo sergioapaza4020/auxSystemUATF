@@ -50,6 +50,7 @@ import { ActivityFormDialog } from '../ActivityFormDialog';
 import { GradePlanTable, formatGradeDeadline } from './GradePlanTable';
 
 import { GradeChangesBar } from './GradeChangesBar';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { GradeImportDialog } from './GradeImportDialog';
 
 import { DEFAULT_GRADE_DISPLAY_MODE, GradeViewToggle, type GradeDisplayMode } from '../GradeViewToggle';
@@ -237,6 +238,14 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
 
   return (
     <Box>
+      {matrix?.enrollment.idEnrollment === idEnrollment &&
+        !grades.loading &&
+        !grades.error &&
+        !grades.saving &&
+        !creatingActivity &&
+        !gradeImportOpen &&
+        !activityFormOpen &&
+        !confirm && <TourLauncher id='assistant-grades' />}
       {gradeImportOpen && (
         <GradeImportDialog
           enrollmentId={idEnrollment}
@@ -294,7 +303,7 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
 
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent='space-between' sx={{ mb: 2 }}>
           <Box>
-            <Typography variant='h4' component='h1' fontWeight={700}>
+            <Typography variant='h4' component='h1' fontWeight={700} data-tour='assistant-grades-heading'>
               Calificaciones
             </Typography>
 
@@ -346,6 +355,7 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
             flexWrap='wrap'
             role='group'
             aria-label='Criterios de actividades'
+            data-tour='assistant-grades-criteria'
             sx={{ mb: 2 }}
           >
             {matrix.criteria.map((criterion, index) => {
@@ -440,7 +450,7 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
           <Stack direction='row' spacing={2} alignItems='center' useFlexGap flexWrap='wrap'>
             <GradeViewToggle value={displayMode} onChange={setDisplayMode} />
 
-            <Typography variant='caption' color='text.secondary'>
+            <Typography variant='caption' color='text.secondary' data-tour='assistant-grades-scale'>
               Las actividades se registran siempre sobre 100.
             </Typography>
           </Stack>
@@ -451,6 +461,7 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
                 select
                 size='small'
                 label='Actividad'
+                data-tour='assistant-grades-activity'
                 value={selectedActivity?.idActivity ?? ''}
                 onChange={(event) => setActivityId(Number(event.target.value))}
                 sx={{ maxWidth: 380 }}
@@ -519,15 +530,20 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
               : 'No existen criterios con actividades para esta planilla. La asistencia y las notas directas se gestionan desde sus pantallas actuales.'}
           </Alert>
         ) : !matrix.students.length ? (
-          <Alert severity='info'>
+          <Alert severity='info' data-tour='assistant-grades-table'>
             {search
               ? 'No se encontraron estudiantes para esta búsqueda.'
               : 'No hay estudiantes matriculados en esta materia.'}
           </Alert>
         ) : !filteredStudents.length ? (
-          <Alert severity='info'>No se encontraron estudiantes. Intenta con otro nombre, CI o RU.</Alert>
+          <Alert severity='info' data-tour='assistant-grades-table'>
+            No se encontraron estudiantes. Intenta con otro nombre, CI o RU.
+          </Alert>
         ) : (
-          <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
+          <Box
+            data-tour='assistant-grades-table'
+            sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}
+          >
             {!matrix.grades.length && !dirtyCount && (
               <Typography variant='caption' color='text.secondary' sx={{ display: 'block', px: 2, py: 1 }}>
                 Todavía no hay calificaciones registradas en este criterio. Las celdas vacías se muestran con --.

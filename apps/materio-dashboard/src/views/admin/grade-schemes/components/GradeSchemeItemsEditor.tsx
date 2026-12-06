@@ -15,6 +15,7 @@ interface GradeSchemeItemsEditorProps<T extends IGradeSchemeDetailBase> {
   details: T[];
 
   loading: boolean;
+  tourTarget?: string;
 
   totalPercentage: number;
 
@@ -30,6 +31,7 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
     gradeItems,
     details,
     loading,
+    tourTarget,
     totalPercentage,
     onGradeItemChange,
     onPercentageChange,
@@ -53,6 +55,7 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
     <Box>
       {/* Cabecera */}
       <Stack
+        data-tour={tourTarget}
         direction={{
           xs: 'column',
           sm: 'row',

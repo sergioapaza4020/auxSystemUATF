@@ -1,8 +1,9 @@
 import type * as React from 'react';
 
-import { Alert, Button, DialogTitle } from '@mui/material';
+import { Alert, Button, Dialog, DialogTitle } from '@mui/material';
 import { describe, expect, it, vi } from 'vitest';
 
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { elements, hookHarness } from '@/test-utils/hook-harness';
 import { GradeSchemeItemsEditor } from '../grade-schemes/components/GradeSchemeItemsEditor';
 import { AssistantGradeSchemeDialog } from './AssistantGradeSchemeDialog';
@@ -46,6 +47,39 @@ function setup(hasAcademicData: boolean) {
 
   return { harness, props, laboratory, practices };
 }
+
+describe('Configuration tour in the existing editor', () => {
+  it('waits for the open, authorized editor and suspends only its focus trap during the guide', () => {
+    const f = setup(false);
+    const launchers = () => elements<React.ComponentProps<typeof TourLauncher>>(f.harness.render(), TourLauncher);
+
+    expect(launchers()).toHaveLength(0);
+    f.props.guideConfiguration = true;
+    f.props.loadingGradeItems = true;
+    expect(launchers()).toHaveLength(0);
+    f.props.loadingGradeItems = false;
+    f.props.gradeItemsError = 'Catalog unavailable';
+    expect(launchers()).toHaveLength(0);
+    f.props.gradeItemsError = undefined;
+
+    const launcher = launchers()[0].props;
+
+    expect(launcher.id).toBe('assistant-course-configuration');
+    launcher.onRunningChange?.(true);
+
+    const active = f.harness.render();
+
+    expect(active.type).toBe(Dialog);
+    expect(active.props).toMatchObject({ disableEnforceFocus: true, disableEscapeKeyDown: true, onClose: undefined });
+    launcher.onRunningChange?.(false);
+    expect(f.harness.render().props).toMatchObject({ disableEnforceFocus: false, disableEscapeKeyDown: false });
+    expect(f.props.onSubmit).not.toHaveBeenCalled();
+
+    f.props.open = false;
+    expect(launchers()).toHaveLength(0);
+    f.harness.unmount();
+  });
+});
 
 describe('Assistant criterion removal and redistribution', () => {
   it.each([true, false])('requires explicit confirmation before removing a criterion (data=%s)', (hasData) => {

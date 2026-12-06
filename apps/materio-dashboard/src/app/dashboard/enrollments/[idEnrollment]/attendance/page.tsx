@@ -41,6 +41,8 @@ import { deleteAttendanceSession, updateAttendanceSession } from '@/api/attendan
 import { useAttendanceRoster } from '@/hooks/attendances/useAttendanceRoster';
 
 import { AttendanceStatus } from '@/enums/attendanceStatus';
+import { TourLauncher } from '@/components/tours/TourLauncher';
+import { UserRole } from '@/enums/userRole';
 import { AttendancePageHeader } from '@/views/attendance/AttendancePageHeader';
 import { AttendanceImportDialog } from '@/views/attendance/AttendanceImportDialog';
 import { AttendanceSessionToolbar } from '@/views/attendance/AttendanceSessionToolbar';
@@ -219,10 +221,11 @@ export default function AttendancePage() {
     };
   }, [qr, combined, selected, qrDialog, openingSession]);
   const rosterRefresh = useRef(roster.refresh);
+  const [attendanceTourRunning, setAttendanceTourRunning] = useState(false);
 
   rosterRefresh.current = roster.refresh;
   useEffect(() => {
-    if (openingSession || !combined || selected?.state !== 'OPEN') return;
+    if (attendanceTourRunning || openingSession || !combined || selected?.state !== 'OPEN') return;
     let active = true;
     let pending = false;
 
@@ -249,7 +252,7 @@ export default function AttendancePage() {
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
     };
-  }, [combined, selected?.idAttendanceSession, selected?.state, openingSession]);
+  }, [attendanceTourRunning, combined, selected?.idAttendanceSession, selected?.state, openingSession]);
   const editable = canEditAttendance(selected);
 
   const geoMarks = roster.geographicStudentIds;
@@ -504,8 +507,38 @@ export default function AttendancePage() {
     );
   }
 
+  const canReadRoster = hasPermission(user, 'enrollment.get-students-by-enrollment');
+  const canReadHistory = hasPermission(user, 'attendance.session.get-by-enrollment');
+
+  const attendanceBusy =
+    saving ||
+    openingSession ||
+    importOpen ||
+    pendingAction ||
+    creatingSession ||
+    editingTopic ||
+    geoDialog ||
+    qrDialog ||
+    qrPresent ||
+    contingency ||
+    auditOpen ||
+    editingConfig ||
+    historyAction;
+
+  const rosterRequired = canReadRoster || selectedSessionId !== null;
+
   return (
     <Stack spacing={3}>
+      {enrollment.isActive &&
+        enrollment.role === UserRole.ASSISTANT &&
+        canReadHistory &&
+        !attendanceBusy &&
+        !historyError &&
+        !loadingSessions &&
+        !recentLoading &&
+        (!rosterRequired || (!loadingStudents && !roster.error && (!selectedSessionId || selected))) && (
+          <TourLauncher id='assistant-attendance' onRunningChange={setAttendanceTourRunning} />
+        )}
       <AttendancePageHeader
         enrollment={enrollment}
         studentCount={roster.total}
@@ -535,7 +568,15 @@ export default function AttendancePage() {
         />
       )}
 
-      <Paper variant='outlined' sx={{ borderRadius: 2 }}>
+      {canReadHistory && historyError && (
+        <Alert
+          severity='error'
+          action={<Button onClick={() => void loadSessions(true).catch(() => undefined)}>Reintentar historial</Button>}
+        >
+          {historyError}
+        </Alert>
+      )}
+      <Paper data-tour='assistant-attendance-navigation' variant='outlined' sx={{ borderRadius: 2 }}>
         <ResponsiveNavigation
           label={attendanceNavigationLabel}
           items={attendanceTabs}
@@ -606,6 +647,7 @@ export default function AttendancePage() {
                         } else setGeoDialog(true);
                       }}
                       disabled={saving || openingSession || hasChanges}
+                      data-tour={(geo || combined) && canOpen ? 'assistant-attendance-geo' : undefined}
                     >
                       {qr
                         ? 'Ver configuración QR'

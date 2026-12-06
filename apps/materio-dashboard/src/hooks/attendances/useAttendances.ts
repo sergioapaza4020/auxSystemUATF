@@ -154,22 +154,25 @@ export function useAttendances(idEnrollment: number | null) {
     [idEnrollment],
   );
 
-  const loadSessions = useCallback(async () => {
-    const refreshSelected = async () => {
-      const selected = currentSession.current;
+  const loadSessions = useCallback(
+    async (reportError = false) => {
+      const refreshSelected = async () => {
+        const selected = currentSession.current;
 
-      if (!selected) return;
-      const summary = await findSessionByDate(selected.date.slice(0, 10), selected.idAttendanceSession);
+        if (!selected) return;
+        const summary = await findSessionByDate(selected.date.slice(0, 10), selected.idAttendanceSession);
 
-      if (summary)
-        setSession((current) =>
-          current?.idAttendanceSession === summary.idAttendanceSession ? { ...current, ...summary } : current,
-        );
-    };
+        if (summary)
+          setSession((current) =>
+            current?.idAttendanceSession === summary.idAttendanceSession ? { ...current, ...summary } : current,
+          );
+      };
 
-    // Mutations already report their refresh failures; avoid a duplicate Snackbar.
-    await Promise.all([loadHistory(currentQuery.current, false), loadRecent(false), refreshSelected()]);
-  }, [loadHistory, loadRecent, findSessionByDate]);
+      // Mutations already report their refresh failures; avoid a duplicate Snackbar.
+      await Promise.all([loadHistory(currentQuery.current, reportError), loadRecent(reportError), refreshSelected()]);
+    },
+    [loadHistory, loadRecent, findSessionByDate],
+  );
 
   const loadSession = useCallback(
     async (idSession: number) => {

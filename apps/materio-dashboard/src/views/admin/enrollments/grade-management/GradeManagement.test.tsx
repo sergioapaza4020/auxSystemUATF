@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Button, ButtonBase, Dialog, TextField, ToggleButtonGroup } from '@mui/material';
 
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { GradeManagement } from './GradeManagement';
 import { GradePlanTable } from './GradePlanTable';
 import { GradeChangesBar } from './GradeChangesBar';
@@ -143,6 +144,21 @@ function harness(grades: GradeState, renderComponent?: () => React.ReactElement)
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.canCreate = true;
+});
+
+it('offers the guide only for the resolved matrix and preserves pending drafts', () => {
+  const grades = state();
+
+  const view = (overrides: Partial<GradeState>, idEnrollment = 1) =>
+    find(harness({ ...grades, ...overrides }, () => GradeManagement({ idEnrollment })).render(), TourLauncher);
+
+  expect(view({ loading: true })).toHaveLength(0);
+  expect(view({ error: 'Error de carga' })).toHaveLength(0);
+  expect(view({}, 2)).toHaveLength(0);
+  expect(view({})[0].props.id).toBe('assistant-grades');
+  expect(grades.drafts).toEqual({ '100:10': '85' });
+  expect(grades.save).not.toHaveBeenCalled();
+  expect(grades.discard).not.toHaveBeenCalled();
 });
 
 it('prevents refresh from discarding dirty grades and enables it with the current query when clean', () => {

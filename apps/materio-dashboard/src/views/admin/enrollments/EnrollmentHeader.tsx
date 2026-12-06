@@ -96,7 +96,14 @@ export function EnrollmentHeader({ enrollment, tourTarget }: EnrollmentHeaderPro
               {enrollment.course.name}
             </Typography>
 
-            <Stack direction='row' flexWrap='wrap' alignItems='center' gap={2.5} sx={{ mt: 1.5 }}>
+            <Stack
+              data-tour={tourTarget === 'assistant-course-heading' ? 'assistant-course-information' : undefined}
+              direction='row'
+              flexWrap='wrap'
+              alignItems='center'
+              gap={2.5}
+              sx={{ mt: 1.5 }}
+            >
               <Stack direction='row' alignItems='center' spacing={0.75}>
                 <Box
                   component='i'

@@ -1,0 +1,188 @@
+{
+  "browser": "Edg/158.0.4370.45",
+  "results": {
+    "home": {
+      "markers": [
+        "",
+        "home-heading",
+        "home-sidebar",
+        "home-my-subjects",
+        "home-subject-card",
+        "home-profile",
+        "screen-help"
+      ],
+      "height": 32
+    },
+    "student": {
+      "markers": ["student-course-heading", "student-course-navigation", ""],
+      "height": 32
+    },
+    "assistant": {
+      "markers": [
+        "assistant-course-heading",
+        "assistant-course-information",
+        "assistant-course-students",
+        "assistant-course-grades",
+        "assistant-course-attendance",
+        "assistant-course-configure",
+        ""
+      ],
+      "height": 32
+    },
+    "grades": {
+      "markers": ["assistant-grades-heading", "assistant-grades-scale", ""],
+      "height": 32
+    },
+    "attendance": {
+      "markers": [
+        "assistant-attendance-heading",
+        "assistant-attendance-recent",
+        "assistant-attendance-create",
+        ""
+      ],
+      "height": 32
+    },
+    "reports": {
+      "markers": [
+        "assistant-reports-heading",
+        "assistant-reports-context",
+        "assistant-reports-sections",
+        "assistant-reports-fields",
+        "assistant-reports-classes",
+        "assistant-reports-document-status",
+        "assistant-reports-save",
+        "assistant-reports-docx",
+        "assistant-reports-zip",
+        ""
+      ],
+      "height": 32
+    },
+    "configuration": {
+      "markers": [
+        "assistant-configuration-heading",
+        "assistant-configuration-scheme",
+        "assistant-configuration-criteria",
+        "assistant-configuration-weights",
+        "assistant-configuration-save",
+        ""
+      ],
+      "height": 32
+    }
+  },
+  "desktopModal": {
+    "count": 1,
+    "label": "Iniciar guía de esta pantalla",
+    "dialog": true,
+    "delta": 2,
+    "vertical": 0,
+    "fits": true,
+    "width": 1366,
+    "height": 900,
+    "theme": "light"
+  },
+  "variations": [
+    {
+      "base": {
+        "count": 1,
+        "label": "Iniciar guía de esta pantalla",
+        "dialog": false,
+        "delta": 2,
+        "vertical": 0,
+        "fits": true,
+        "width": 768,
+        "height": 900,
+        "theme": "dark"
+      },
+      "dialog": {
+        "count": 1,
+        "label": "Iniciar guía de esta pantalla",
+        "dialog": true,
+        "delta": 2,
+        "vertical": 0,
+        "fits": true,
+        "width": 768,
+        "height": 900,
+        "theme": "dark"
+      },
+      "remaining": {
+        "markers": [
+          "assistant-configuration-scheme",
+          "assistant-configuration-criteria",
+          "assistant-configuration-weights",
+          "assistant-configuration-save",
+          ""
+        ],
+        "height": 32
+      }
+    },
+    {
+      "base": {
+        "count": 1,
+        "label": "Iniciar guía de esta pantalla",
+        "dialog": false,
+        "delta": 1,
+        "vertical": 0,
+        "fits": true,
+        "width": 375,
+        "height": 812,
+        "theme": "light"
+      },
+      "dialog": {
+        "count": 1,
+        "label": "Iniciar guía de esta pantalla",
+        "dialog": true,
+        "delta": 1,
+        "vertical": 0,
+        "fits": true,
+        "width": 375,
+        "height": 812,
+        "theme": "light"
+      },
+      "remaining": {
+        "markers": [
+          "assistant-configuration-scheme",
+          "assistant-configuration-criteria",
+          "assistant-configuration-weights",
+          "assistant-configuration-save",
+          ""
+        ],
+        "height": 32
+      }
+    },
+    {
+      "base": {
+        "count": 1,
+        "label": "Iniciar guía de esta pantalla",
+        "dialog": false,
+        "delta": 1,
+        "vertical": 0,
+        "fits": true,
+        "width": 320,
+        "height": 400,
+        "theme": "dark"
+      },
+      "dialog": {
+        "count": 1,
+        "label": "Iniciar guía de esta pantalla",
+        "dialog": true,
+        "delta": 1,
+        "vertical": 0,
+        "fits": true,
+        "width": 320,
+        "height": 400,
+        "theme": "dark"
+      },
+      "remaining": {
+        "markers": [
+          "assistant-configuration-scheme",
+          "assistant-configuration-criteria",
+          "assistant-configuration-weights",
+          "assistant-configuration-save",
+          ""
+        ],
+        "height": 32
+      }
+    }
+  ],
+  "writes": []
+}

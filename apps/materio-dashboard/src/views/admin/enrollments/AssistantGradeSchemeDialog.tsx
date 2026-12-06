@@ -21,6 +21,7 @@ import {
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
 
 import Form from '@components/Form';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 
 import type { IGradeItem } from '@/interfaces/grade-items/grade-item.interface';
 import type {
@@ -35,6 +36,7 @@ import { LoadingOverlay } from '@/components/feedback/LoadingOverlay';
 
 interface AssistantGradeSchemeDialogProps {
   open: boolean;
+  guideConfiguration?: boolean;
   loading: boolean;
   gradeItems: IGradeItem[];
   loadingGradeItems: boolean;
@@ -48,6 +50,7 @@ interface AssistantGradeSchemeDialogProps {
 
 export function AssistantGradeSchemeDialog({
   open,
+  guideConfiguration,
   loading,
   gradeItems,
   loadingGradeItems,
@@ -70,6 +73,7 @@ export function AssistantGradeSchemeDialog({
     initialValue,
   });
 
+  const [tourRunning, setTourRunning] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<IGradeItem | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,7 +106,9 @@ export function AssistantGradeSchemeDialog({
   return (
     <Dialog
       open={open}
-      onClose={loading ? undefined : onClose}
+      onClose={loading || tourRunning ? undefined : onClose}
+      disableEnforceFocus={tourRunning}
+      disableEscapeKeyDown={tourRunning}
       fullWidth
       maxWidth='md'
       PaperProps={{
@@ -114,7 +120,7 @@ export function AssistantGradeSchemeDialog({
     >
       <DialogTitle sx={{ px: 6, pt: 5, pb: 2 }}>
         <Stack spacing={0.5}>
-          <Typography variant='h5' fontWeight={600}>
+          <Typography data-tour='assistant-configuration-heading' variant='h5' fontWeight={600}>
             {isEditing ? 'Editar evaluación del auxiliar' : 'Configurar evaluación del auxiliar'}
           </Typography>
 
@@ -124,6 +130,12 @@ export function AssistantGradeSchemeDialog({
           </Typography>
         </Stack>
       </DialogTitle>
+
+      {open && guideConfiguration && !loading && !loadingGradeItems && !gradeItemsError && !pendingRemoval && (
+        <Box sx={{ px: 6 }}>
+          <TourLauncher id='assistant-course-configuration' onRunningChange={setTourRunning} />
+        </Box>
+      )}
 
       <DialogContent
         sx={{
@@ -152,6 +164,7 @@ export function AssistantGradeSchemeDialog({
           <Grid container spacing={4}>
             <Grid item xs={12}>
               <Box
+                data-tour='assistant-configuration-weights'
                 sx={{
                   p: 4,
                   border: 1,
@@ -206,6 +219,7 @@ export function AssistantGradeSchemeDialog({
               <TextField
                 fullWidth
                 required
+                data-tour='assistant-configuration-scheme'
                 label='Nombre'
                 placeholder='Ej. Evaluación del auxiliar'
                 value={form.name ?? ''}
@@ -228,6 +242,7 @@ export function AssistantGradeSchemeDialog({
 
             <Grid item xs={12}>
               <GradeSchemeItemsEditor
+                tourTarget='assistant-configuration-criteria'
                 gradeItems={gradeItems.filter(
                   (item) =>
                     isAssistantGradeItem(item) &&
@@ -259,7 +274,14 @@ export function AssistantGradeSchemeDialog({
           Cancelar
         </Button>
 
-        <Button variant='contained' color='primary' type='submit' form={formId} disabled={loading || !isValid}>
+        <Button
+          data-tour='assistant-configuration-save'
+          variant='contained'
+          color='primary'
+          type='submit'
+          form={formId}
+          disabled={loading || !isValid}
+        >
           {isEditing ? 'Guardar cambios' : 'Guardar configuración'}
         </Button>
       </DialogActions>

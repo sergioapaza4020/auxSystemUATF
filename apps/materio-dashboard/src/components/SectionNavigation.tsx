@@ -9,7 +9,7 @@ import ButtonBase from '@mui/material/ButtonBase';
 import ResponsiveNavigation from './ResponsiveNavigation';
 import type { NavigationItem } from './ResponsiveNavigation';
 
-function getScrollRoot(element: HTMLElement) {
+export function getScrollRoot(element: HTMLElement) {
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY) && parent !== document.scrollingElement) {
       return parent;
@@ -45,11 +45,13 @@ export default function SectionNavigation({
   responsive = false,
   heading,
   tourTarget,
+  tourControlsTarget,
 }: {
   label: string;
   items: readonly NavigationItem[];
   responsive?: boolean;
   tourTarget?: string;
+  tourControlsTarget?: string;
   heading?: (item: NavigationItem | undefined) => ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -246,11 +248,14 @@ export default function SectionNavigation({
           value={active}
           onSelect={goTo}
           focusSection={focusSection}
+          tourTarget={tourControlsTarget}
         >
           <Box sx={{ display: 'flex', whiteSpace: 'nowrap' }}>{navigationItems}</Box>
         </ResponsiveNavigation>
       ) : (
-        <Box sx={{ display: 'flex', flexWrap: 'wrap' }}>{navigationItems}</Box>
+        <Box data-tour={tourControlsTarget} sx={{ display: 'flex', flexWrap: 'wrap' }}>
+          {navigationItems}
+        </Box>
       )}
     </Box>
   );

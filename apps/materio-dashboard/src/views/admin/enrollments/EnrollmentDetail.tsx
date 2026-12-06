@@ -9,6 +9,7 @@ import { Alert, Box, Button, Grid, Stack } from '@mui/material';
 
 import Link from '@/components/Link';
 import SectionNavigation from '@/components/SectionNavigation';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 
 import type { IEnrollment } from '@/interfaces/enrollments/enrollment.interface';
 import type { IEnrollmentStudent } from '@/interfaces/enrollments/enrollment-student.interface';
@@ -145,8 +146,18 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
   );
 
   const isAssistant = enrollment.role === UserRole.ASSISTANT;
+  const canReadScheme = hasPermission(user, 'assistant-grade-scheme.get-one');
+
+  const canGuideConfiguration =
+    canReadScheme &&
+    hasPermission(user, 'grade-item.get-all') &&
+    hasPermission(user, assistantGradeScheme ? 'assistant-grade-scheme.update' : 'assistant-grade-scheme.create');
+
+  const canReadAttendance = hasPermission(user, 'attendance.session.get-by-enrollment');
   const canReadGrades = hasPermission(user, 'grade.get-by-enrollment');
   const studentGrades = useEnrollmentStudentsPage(isAssistant ? enrollment.idEnrollment : null, canReadGrades);
+
+  const canReadRoster = canReadGrades || hasPermission(user, 'enrollment.get-students-by-enrollment');
 
   const {
     activities,
@@ -162,7 +173,8 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
 
   return (
     <Stack spacing={3}>
-      <EnrollmentHeader enrollment={enrollment} />
+      {isAssistant && !assistantDialogOpen && !activityDialogOpen && <TourLauncher id='assistant-course' />}
+      <EnrollmentHeader enrollment={enrollment} tourTarget={isAssistant ? 'assistant-course-heading' : undefined} />
       {isAssistant && hasPermission(user, REPORT_PERMISSION) && (
         <Button
           component={Link}
@@ -187,6 +199,7 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
             <Box
               component='section'
               id={assistantSections[0].id}
+              data-tour-pending={canReadScheme && loadingAssistantGradeScheme ? '' : undefined}
               aria-label='Mi evaluación como auxiliar'
               tabIndex={-1}
             >
@@ -198,6 +211,7 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
                 <AssistantGradeSchemeCard
                   scheme={assistantGradeScheme}
                   loading={loadingAssistantGradeScheme}
+                  guideConfiguration={canGuideConfiguration}
                   onConfigure={() => setAssistantDialogOpen(true)}
                   onManageActivities={(idGradeSchemeDetail, gradeItemName) => {
                     setSelectedGradeSchemeDetailId(idGradeSchemeDetail);
@@ -219,7 +233,13 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
       </Grid>
 
       {isAssistant && (
-        <Box component='section' id={assistantSections[1].id} aria-label='Estudiantes' tabIndex={-1}>
+        <Box
+          component='section'
+          id={assistantSections[1].id}
+          aria-label='Estudiantes'
+          tabIndex={-1}
+          data-tour-pending={canReadRoster && studentGrades.loading ? '' : undefined}
+        >
           <EnrollmentStudentsCard
             onManageGrades={
               canReadGrades && hasPermission(user, 'grade.create') && hasPermission(user, 'grade.update')
@@ -238,6 +258,8 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
             summaryError={studentGrades.error}
             onRetrySummary={studentGrades.reload}
             showGrades={canReadGrades}
+            guideAttendance={canReadAttendance}
+            guideRoster={canReadRoster}
             students={studentGrades.students}
             loading={studentGrades.loading}
             onSelectStudent={(student) => {
@@ -253,6 +275,7 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
       {isAssistant && (
         <AssistantGradeSchemeDialog
           open={assistantDialogOpen}
+          guideConfiguration={canGuideConfiguration}
           loading={savingAssistantGradeScheme}
           gradeItems={gradeItems}
           loadingGradeItems={loadingGradeItems}

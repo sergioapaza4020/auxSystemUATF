@@ -20,7 +20,12 @@ export function ReportRequiredWarnings({ workspace, document, title }: ReportReq
 
   return (
     <Box component='section' aria-labelledby={headingId}>
-      <Typography component='h3' variant='h6' id={headingId}>
+      <Typography
+        component='h3'
+        variant='h6'
+        id={headingId}
+        data-tour={document === 'dsa' ? 'assistant-reports-required' : undefined}
+      >
         {title}
       </Typography>
       <Stack direction='row' spacing={1} useFlexGap flexWrap='wrap' sx={{ mt: 1 }}>

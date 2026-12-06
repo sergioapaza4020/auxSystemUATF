@@ -360,12 +360,15 @@ export function AttendanceSheet({
       {loading ? (
         <PageLoading minHeight={200} />
       ) : totalStudents === 0 ? (
-        <Box sx={{ px: 3, py: 6, textAlign: 'center' }}>
+        <Box data-tour='assistant-attendance-records' sx={{ px: 3, py: 6, textAlign: 'center' }}>
           <Typography color='text.secondary'>No hay estudiantes matriculados en esta materia.</Typography>
         </Box>
       ) : (
         <>
-          <DataTableContainer sx={{ maxHeight: 560, borderTop: 1, borderColor: 'divider' }}>
+          <DataTableContainer
+            data-tour='assistant-attendance-records'
+            sx={{ maxHeight: 560, borderTop: 1, borderColor: 'divider' }}
+          >
             <Table
               stickyHeader
               size='small'
@@ -509,6 +512,7 @@ export function AttendanceSheet({
                 size='small'
                 variant='contained'
                 aria-label='Guardar asistencia'
+                data-tour={!disabled ? 'assistant-attendance-save' : undefined}
                 disabled={!hasChanges || disabled || saveDisabled}
                 onClick={onSave}
                 startIcon={saving ? <CircularProgress size={16} color='inherit' /> : <SaveOutlinedIcon />}
