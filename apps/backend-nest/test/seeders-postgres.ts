@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, unlinkSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
@@ -54,7 +55,8 @@ export async function createSeedTestDatabase(pgBin: string, isolatedCredentials 
     if (!target.startsWith(root + sep) || !basename(target).startsWith('seeders-pg-')) {
       throw new Error('Refusing cleanup outside the test cluster');
     }
-    rmSync(target, { recursive: true, force: true });
+    // Windows can briefly hold cluster files after pg_ctl confirms shutdown.
+    await rm(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
   try {
     const passwordFile = join(directory, 'init-password');
@@ -72,6 +74,8 @@ export async function createSeedTestDatabase(pgBin: string, isolatedCredentials 
         ...(password ? [`--pwfile=${passwordFile}`] : []),
         '--no-locale',
         '--encoding=UTF8',
+        // The cluster is disposable, and the test server also starts with fsync disabled.
+        '--no-sync',
       ],
       processOptions,
     );

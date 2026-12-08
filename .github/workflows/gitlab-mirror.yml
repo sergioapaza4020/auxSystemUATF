@@ -32,7 +32,7 @@ jobs:
         test -n "$GITLAB_TOKEN"
 
         git remote add gitlab \
-          "https://oauth2:${GITLAB_TOKEN}@gitlab.com/TU_USUARIO/auxSystemUATF.git"
+          "https://oauth2:${GITLAB_TOKEN}@gitlab.com/Zergio23/auxsystemuatf.git"
 
         git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
 

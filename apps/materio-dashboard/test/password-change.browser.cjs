@@ -209,8 +209,9 @@ async function main() {
   const securityLink = 'document.querySelector(\'a[href="#account-security-section"]\')';
 
   await wait(profileLink + '?.getAttribute("aria-current")==="location"');
-  const name = await evaluate('document.querySelector("#profile-name").value');
-  await input('profile-name', 'Nombre sin guardar');
+  const email = await evaluate('document.querySelector("#profile-email").value');
+  const draftEmail = 'unsaved-profile@test.invalid';
+  await input('profile-email', draftEmail);
   await evaluate(securityLink + '.focus()');
   await send('Input.dispatchKeyEvent', {
     type: 'keyDown',
@@ -230,10 +231,10 @@ async function main() {
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
   await evaluate('window.scrollTo({top: 0, behavior: "instant"})');
   await wait(profileLink + '.getAttribute("aria-current")==="location"');
-  assert.equal(await evaluate('document.querySelector("#profile-name").value'), 'Nombre sin guardar');
+  assert.equal(await evaluate('document.querySelector("#profile-email").value'), draftEmail);
   assert.ok(await evaluate('!!' + button('Cambiar foto')));
   assert.ok(await evaluate(contains('Sesiones activas')));
-  await input('profile-name', name);
+  await input('profile-email', email);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await click(securityLink);
   await wait(securityLink + '.getAttribute("aria-current")==="location"');

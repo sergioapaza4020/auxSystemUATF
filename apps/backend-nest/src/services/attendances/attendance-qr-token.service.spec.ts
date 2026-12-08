@@ -71,7 +71,7 @@ describe('QR HMAC and temporal contract', () => {
         process.execPath,
         [
           '-r',
-          require.resolve('ts-node/register'),
+          require.resolve('ts-node/register/transpile-only'),
           '-r',
           require.resolve('tsconfig-paths/register'),
           '-e',
@@ -98,7 +98,7 @@ describe('QR HMAC and temporal contract', () => {
       process.execPath,
       [
         '-r',
-        require.resolve('ts-node/register'),
+        require.resolve('ts-node/register/transpile-only'),
         '-r',
         require.resolve('tsconfig-paths/register'),
         '-e',

@@ -10,6 +10,8 @@ import { AddAttendance1789148941792 } from 'src/database/migrations/178914894179
 import { AttendanceExcusedWeight1791655200000 } from 'src/database/migrations/1791655200000-AttendanceExcusedWeight';
 import { AttendanceObservation1791662400000 } from 'src/database/migrations/1791662400000-AttendanceObservation';
 import { AttendanceGeolocationModel1792886400000 } from 'src/database/migrations/1792886400000-AttendanceGeolocationModel';
+import { AttendanceQrEnums1794355200000 } from 'src/database/migrations/1794355200000-AttendanceQrEnums';
+import { AttendanceCombinedEnums1794614400000 } from 'src/database/migrations/1794614400000-AttendanceCombinedEnums';
 import { attendancePostgresEntities } from '../../../test/attendance-postgres.entities';
 import { AttendanceSession } from 'src/entities/attendance/attendance-session.entity';
 import { Attendance } from 'src/entities/attendance/attendance.entity';
@@ -96,7 +98,17 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
     });
     execFileSync(
       join(pgBin!, 'initdb.exe'),
-      ['-D', directory, '-U', 'attendance_test', '-A', 'trust', '--no-locale', '--encoding=UTF8'],
+      [
+        '-D',
+        directory,
+        '-U',
+        'attendance_test',
+        '-A',
+        'trust',
+        '--no-locale',
+        '--encoding=UTF8',
+        '--no-sync',
+      ],
       { stdio: 'ignore', windowsHide: true, timeout: 30000 },
     );
     execFileSync(
@@ -137,6 +149,9 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
     await mark({ id_attendance_session: 1, id_enrollment: 2, observation: 'Historical' });
     await new CreateAuditLogs1796313600000().up(runner);
     await migration.up(runner);
+    // The current service filters by every automatic attendance mode.
+    await new AttendanceQrEnums1794355200000().up(runner);
+    await new AttendanceCombinedEnums1794614400000().up(runner);
     await runner.query(`ALTER TABLE enrollments ADD id_user integer, ADD id_course integer,
       ADD id_semester integer, ADD role varchar, ADD is_active boolean DEFAULT true`);
     await runner.query('INSERT INTO users VALUES (3), (4)');
@@ -180,7 +195,7 @@ describePostgres('Attendance GEO model on disposable PostgreSQL', () => {
       resolve(directory).startsWith(resolve(tmpdir()) + '\\') &&
       directory.includes('attendance-geo-pg-')
     )
-      rmSync(directory, { recursive: true, force: true });
+      rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }, 30000);
 
   it('backfills only MANUAL defaults and preserves IDs, status and historical evidence nulls', async () => {

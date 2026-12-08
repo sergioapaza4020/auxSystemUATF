@@ -6,7 +6,8 @@
     "./*": "./src/*.tsx"
   },
   "scripts": {
-    "linter": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0",
+    "linter": "pnpm lint",
     "generate:component": "turbo gen react-component",
     "check-types": "tsc --noEmit"
   },

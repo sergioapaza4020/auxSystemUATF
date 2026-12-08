@@ -230,15 +230,13 @@ const actorId = 1;
       Object.assign(req, {
         user: {
           idUser: 2,
-          roles: ['ADMIN'],
-          permissions: req.headers['x-denied']
-            ? []
-            : [
-                'grade-scheme.create',
-                'grade-scheme.update',
-                'grade-scheme.delete',
-                'grade-scheme.reactivate',
-              ],
+          roles: req.headers['x-denied'] ? ['ADMIN'] : ['SUPERADMIN'],
+          permissions: [
+            'grade-scheme.create',
+            'grade-scheme.update',
+            'grade-scheme.delete',
+            'grade-scheme.reactivate',
+          ],
         },
       });
       next();

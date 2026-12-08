@@ -4,5 +4,7 @@
   "private": true,
   "main": "index.js",
   "types": "index.d.ts",
-  "scripts": { "test": "node --test" }
+  "scripts": {
+    "test": "node --test"
+  }
 }

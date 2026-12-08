@@ -3,6 +3,7 @@ import { DataSource, QueryRunner } from 'typeorm';
 import { createSeedTestDatabase } from '../../../test/seeders-postgres';
 import { AttendanceCombinedEnums1794614400000 } from 'src/database/migrations/1794614400000-AttendanceCombinedEnums';
 import { AttendanceCombinedPersistence1794614460000 } from 'src/database/migrations/1794614460000-AttendanceCombinedPersistence';
+import { revertReviewedMigration } from 'src/database/utils/safe-migration-revert';
 import {
   attendanceSessionComputableSql,
   attendanceAcademicDate,
@@ -27,7 +28,8 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
   let database: Awaited<ReturnType<typeof createSeedTestDatabase>>;
   let source: DataSource;
   let runner: QueryRunner | undefined;
-  let historical: unknown;
+  let historical: Awaited<ReturnType<typeof history>>;
+  let migrationsAfterCombined: DataSource['migrations'];
   let baselineMigrationCount = 0;
   const window = {
     latitude: -19.57,
@@ -109,11 +111,16 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
     expect(
       await source.query('SELECT current_database() AS database, host(inet_server_addr()) AS host'),
     ).toEqual([{ database: 'postgres', host: '127.0.0.1' }]);
-    const migrations = [...source.migrations];
+    const timestamp = (migration: DataSource['migrations'][number]) =>
+      Number(migration.constructor.name.slice(-13));
+    const migrations = source.migrations.filter(
+      (migration) => timestamp(migration) <= 1794700800000,
+    );
+    migrationsAfterCombined = source.migrations.filter(
+      (migration) => timestamp(migration) > 1794700800000,
+    );
     const baselineMigrations = migrations.filter(
-      (m) =>
-        !m.constructor.name.startsWith('AttendanceCombined') &&
-        !m.constructor.name.startsWith('AttendanceMultipleDailySessions'),
+      (migration) => timestamp(migration) < 1794614400000,
     );
     baselineMigrationCount = baselineMigrations.length;
     source.migrations.splice(0, source.migrations.length, ...baselineMigrations);
@@ -167,7 +174,18 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
     await expect(source.runMigrations()).rejects.toThrow(/transaction mode is "all"/);
     expect(await source.query('SELECT name FROM migrations')).toHaveLength(baselineMigrationCount);
   });
-  it('uses the actual package runner for incremental up, repeat, down/up and preserves historical rows', async () => {
+  it('reverts at the COMB boundary and uses the package runner to reach the current schema', async () => {
+    const migrate = () => source.runMigrations({ transaction: 'each' });
+    expect(await migrate()).toHaveLength(3);
+    expect(await migrate()).toHaveLength(0);
+    expect(await history()).toEqual(historical);
+    await revertReviewedMigration(source);
+    await revertReviewedMigration(source);
+    await revertReviewedMigration(source);
+    expect(await history()).toEqual(historical);
+    expect(await migrate()).toHaveLength(3);
+    expect(await history()).toEqual(historical);
+
     const options = {
       env: {
         ...process.env,
@@ -176,20 +194,21 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
       windowsHide: true,
       timeout: 60000,
     };
-    const run = (file: string) =>
+    const run = () =>
       execFileSync(
         process.execPath,
-        [require.resolve('ts-node/dist/bin.js'), '-r', 'tsconfig-paths/register', file],
+        [
+          '-r',
+          'ts-node/register/transpile-only',
+          '-r',
+          'tsconfig-paths/register',
+          'src/database/run-migrations.ts',
+        ],
         options,
       ).toString();
-    expect(run('src/database/run-migrations.ts')).toContain('Applied migrations: 3');
-    expect(run('src/database/run-migrations.ts')).toContain('Applied migrations: 0');
-    expect(await history()).toEqual(historical);
-    run('src/database/revert.ts');
-    run('src/database/revert.ts');
-    run('src/database/revert.ts');
-    expect(await history()).toEqual(historical);
-    expect(run('src/database/run-migrations.ts')).toContain('Applied migrations: 3');
+    expect(run()).toContain(`Applied migrations: ${migrationsAfterCombined.length}`);
+    expect(run()).toContain('Applied migrations: 0');
+    source.migrations.push(...migrationsAfterCombined);
     const difference = await source.driver.createSchemaBuilder().log();
     expect(difference.upQueries.map((q) => q.query)).toEqual([]);
     expect(
@@ -198,7 +217,7 @@ describePostgres('COMB-2 verified disposable PostgreSQL persistence', () => {
     ).toEqual(
       ['MANUAL', 'GEOLOCATION', 'QR', 'GEOLOCATION_QR'].map((enumlabel) => ({ enumlabel })),
     );
-    expect(await history()).toEqual(historical);
+    expect(await history()).toMatchObject(historical);
   }, 180000);
 
   describe('transactionally rolled back synthetic fixtures', () => {

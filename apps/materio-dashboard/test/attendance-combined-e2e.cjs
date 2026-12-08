@@ -19,7 +19,15 @@ async function main(){
     '--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank',
   ],{windowsHide:true,stdio:'ignore'});
   let ws;let stage='browser startup';
-  const evidence={environment:'Real Next production bundle + real Nest HTTP/JWT + disposable PostgreSQL; Edge mobile emulation and synthetic GPS via CDP; Redis-boundary model, NOT real shared Redis',executedAt:new Date().toISOString(),status:'failed',checks:{},requests:[]};
+  const output = resolve(process.env.COMB6_BROWSER_OUTPUT ?? '../../docs/attendance-comb-6');
+  const evidence = {
+    environment:
+      'Next.js, Nest HTTP/JWT, disposable PostgreSQL, Edge mobile emulation, synthetic GPS, and a simulated Redis store',
+    executedAt: new Date().toISOString(),
+    status: 'failed',
+    checks: {},
+    requests: [],
+  };
   let authorization=null;let sessionId;let number=0;const pending=new Map();
   const send=(method,params={},session=sessionId)=>new Promise((accept,reject)=>{
     const id=++number;const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('CDP_TIMEOUT'));},15000);
@@ -125,13 +133,13 @@ async function main(){
     evidence.checks.oneConfirmedAttendance=true;
     assert.ok(await evaluate(`document.body.textContent.includes('QR + ubicación')`));
     authorization=null;
-    const output=resolve('../../docs/attendance-comb-6');mkdirSync(output,{recursive:true});
+    mkdirSync(output, { recursive: true });
     writeFileSync(join(output,'student-browser.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));
     evidence.status='passed';
   }finally{
     authorization=null;
     evidence.stage=stage;
-    const output=resolve('../../docs/attendance-comb-6');mkdirSync(output,{recursive:true});
+    mkdirSync(output, { recursive: true });
     writeFileSync(join(output,'browser-results.json'),JSON.stringify(evidence,null,2)+'\n');
     try{await fetch(`${api}/__comb6/finish`,{method:'POST'});}catch{}
     try{if(ws?.readyState===1)await send('Browser.close',{},null);}catch{}

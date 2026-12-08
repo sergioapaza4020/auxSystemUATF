@@ -339,9 +339,9 @@ async function main() {
     await wait(`${select('Franja horaria del horario 2')}?.textContent === '10:00 - 12:15'`);
     assert.equal(await evalPage(`${select('Franja horaria del horario 1')}.textContent`), '07:45 - 10:00');
 
-    await type('Fecha de presentación', '27/11/2026');
-    await type('Destinatario institucional', 'Dra. Ana Prueba');
-    await type('Cargo y unidad', 'Dirección sintética');
+    await type('Fecha de presentación o entrega', '27/11/2026');
+    await type('Destinatario de la carta', 'Dra. Ana Prueba');
+    await type('Cargo del destinatario de la carta', 'Dirección sintética');
     await wait(`${button('Descargar carta')} && !${button('Descargar carta')}.disabled`);
     await evalPage(`${button('Descargar rotulado')}.focus()`);
     await wait('document.activeElement?.textContent.includes("Descargar rotulado")');
