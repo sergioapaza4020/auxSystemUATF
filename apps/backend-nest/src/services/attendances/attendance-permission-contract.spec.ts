@@ -10,8 +10,10 @@ import { BadRequestException } from '@nestjs/common';
 import { createValidationPipe } from '@core/pipes/validation.pipe';
 import { AssistantGradeSchemeUpdateDto } from 'src/dtos/assistant-grade-schemes/assistant-grade-scheme.dto';
 
+const revision = '2026-12-05T00:00:00.000Z';
 const payload = (permissionWeight: number, assistantPercentage: number | string = 20) => ({
   assistantPercentage,
+  expectedUpdatedAt: revision,
   details: [{ percentage: 100, permissionWeight, order: 1, gradeItem: { idGradeItem: 5 } }],
 });
 describe('Permission configuration update contract', () => {
@@ -62,6 +64,7 @@ describe('Permission HTTP response contract (isolated, without database)', () =>
     const wire = {
       idGradeScheme: 8,
       assistantPercentage: '20.00',
+      updatedAt: revision,
       details: [
         { percentage: 100, permissionWeight: 0.5, order: 1, gradeItem: { idGradeItem: 5 } },
       ],

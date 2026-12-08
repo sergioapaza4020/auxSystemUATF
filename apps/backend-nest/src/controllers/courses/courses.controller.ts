@@ -1,4 +1,6 @@
 import { Query } from '@nestjs/common';
+import { hasAcademicScope } from '@common/utils/academic-role-scope';
+import type { JwtPayload } from '@common/types/jwt-payload.type';
 import { CourseQueryDto } from 'src/dtos/courses/course-query.dto';
 import { CourseUpdateDto } from 'src/dtos/courses/courses-update.dto';
 import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
@@ -17,10 +19,15 @@ export class CoursesController {
 
   @Permissions('course.get-all')
   @Get()
-  async getAll(@Query() query: CourseQueryDto) {
+  async getAll(@Query() query: CourseQueryDto, @CurrentUser() actor: JwtPayload) {
+    const scoped = hasAcademicScope(actor);
     if (query.page !== undefined || query.limit !== undefined || query.search !== undefined)
-      return this.coursesService.getPage(query);
-    return this.coursesService.getAll(query.status);
+      return scoped
+        ? this.coursesService.getPage(query, actor)
+        : this.coursesService.getPage(query);
+    return scoped
+      ? this.coursesService.getScopedList(actor, query.status)
+      : this.coursesService.getAll(query.status);
   }
 
   @Permissions('course.create')
@@ -31,14 +38,21 @@ export class CoursesController {
 
   @Permissions('course.get-one-by-name')
   @Get('name/:name')
-  async getOneByName(@Param('name') name: string) {
-    return this.coursesService.getOneByName(name);
+  async getOneByName(@Param('name') name: string, @CurrentUser() actor: JwtPayload) {
+    return hasAcademicScope(actor)
+      ? this.coursesService.getOneByName(name, actor)
+      : this.coursesService.getOneByName(name);
   }
 
   @Permissions('course.get-one-by-id')
   @Get('id/:idCourse')
-  async getOneById(@Param('idCourse', ParseIntPipe) idCourse: number) {
-    return this.coursesService.getOneById(idCourse);
+  async getOneById(
+    @Param('idCourse', ParseIntPipe) idCourse: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return hasAcademicScope(actor)
+      ? this.coursesService.getOneById(idCourse, actor)
+      : this.coursesService.getOneById(idCourse);
   }
 
   @Permissions('course.delete')

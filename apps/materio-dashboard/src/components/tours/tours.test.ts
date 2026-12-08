@@ -43,6 +43,60 @@ describe('registro de guías', () => {
   });
 });
 
+describe('assistant tours', () => {
+  it('requires a different rendered context for each versioned guide on the same route', () => {
+    const ids = ['assistant-course', 'assistant-course-configuration'] as const;
+    const name = tours['assistant-course'].requiredTarget;
+    const target = (key: string) => (name === key ? element : undefined);
+
+    for (const id of ids) {
+      expect(tours[id].version).toBe(id === 'assistant-course-configuration' ? 4 : 1);
+      expect(tours[id].route.test('/dashboard/enrollments/17')).toBe(true);
+      expect(tours[id].route.test('/dashboard/enrollments/17/grades')).toBe(false);
+    }
+
+    expect(getTourSteps(ids[0], target)).toHaveLength(2);
+    expect(getTourSteps(ids[1], target)).toEqual([]);
+  });
+
+  it('walks the real form controls in order and keeps only available overview steps', () => {
+    const optional = new Set(['assistant-course-heading', 'assistant-course-information', 'assistant-course-students']);
+    const overview = getTourSteps('assistant-course', (name) => (optional.has(name) ? element : undefined));
+    const form = getTourSteps('assistant-course-configuration', () => element);
+
+    expect(overview.map(({ element }) => element)).toEqual([
+      '[data-tour="assistant-course-heading"]',
+      '[data-tour="assistant-course-information"]',
+      '[data-tour="assistant-course-students"]',
+      undefined,
+    ]);
+    expect(form.map(({ element }) => element)).toEqual([
+      '[data-tour="assistant-configuration-heading"]',
+      '[data-tour="assistant-configuration-scheme"]',
+      '[data-tour="assistant-course-academic-tools"]',
+      '[data-tour="assistant-configuration-criteria"]',
+      '[data-tour="assistant-configuration-weights"]',
+      '[data-tour="assistant-configuration-save"]',
+      undefined,
+    ]);
+  });
+
+  it('records completion independently from TOUR-1 and the other assistant guide', () => {
+    const storage = new Map<string, string>();
+
+    vi.stubGlobal('window', {
+      localStorage: { getItem: (key: string) => storage.get(key), setItem: storage.set.bind(storage) },
+    });
+    recordPreference(preferenceKey(3, 'home'), true);
+    recordPreference(preferenceKey(3, 'assistant-course-configuration'), true);
+
+    expect(readPreference(preferenceKey(3, 'home'))?.completed).toBe(true);
+    expect(readPreference(preferenceKey(3, 'student-course'))).toBeUndefined();
+    expect(readPreference(preferenceKey(3, 'assistant-course'))).toBeUndefined();
+    expect(readPreference(preferenceKey(3, 'assistant-course-configuration'))?.completed).toBe(true);
+  });
+});
+
 describe('preferencias', () => {
   it('conserva la finalización y separa por usuario, guía y versión', () => {
     const storage = new Map<string, string>();

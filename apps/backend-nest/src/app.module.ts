@@ -25,6 +25,7 @@ import { AttendancesModule } from './modules/attendances/attendances.module';
 import { BulkOperationsModule } from './modules/bulk-operations/bulk-operations.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { AcademicScopeModule } from './modules/academic-scope/academic-scope.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { AuditModule } from './modules/audit/audit.module';
     BulkOperationsModule,
     ReportsModule,
     AuditModule,
+    AcademicScopeModule,
   ],
   controllers: [AppController],
   providers: [

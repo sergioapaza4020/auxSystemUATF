@@ -79,8 +79,8 @@ const pgBin = process.env.ATTENDANCE_TEST_PG_BIN;
       Object.assign(req, {
         user: {
           idUser: actorId,
-          roles: ['ADMIN'],
-          permissions: req.headers['x-deny'] ? [] : ['career.update', 'enrollment.create'],
+          roles: req.headers['x-deny'] ? ['ADMIN'] : ['SUPERADMIN'],
+          permissions: ['career.update', 'enrollment.create'],
         },
       });
       next();

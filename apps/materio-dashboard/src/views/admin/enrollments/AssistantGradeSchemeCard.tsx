@@ -8,6 +8,7 @@ import type { IAssistantGradeScheme } from '@/interfaces/grade-schemes/assistant
 interface AssistantGradeSchemeCardProps {
   scheme: IAssistantGradeScheme | null;
   loading: boolean;
+  guideConfiguration?: boolean;
 
   onConfigure: () => void;
 
@@ -19,6 +20,7 @@ interface AssistantGradeSchemeCardProps {
 export function AssistantGradeSchemeCard({
   scheme,
   loading,
+  guideConfiguration,
   onConfigure,
   onManageActivities,
   onManageAttendance,
@@ -112,7 +114,12 @@ export function AssistantGradeSchemeCard({
               </Typography>
             </Box>
 
-            <Button variant='contained' onClick={onConfigure} startIcon={<i className='ri-settings-3-line' />}>
+            <Button
+              data-tour={guideConfiguration ? 'assistant-course-configure' : undefined}
+              variant='contained'
+              onClick={onConfigure}
+              startIcon={<i className='ri-settings-3-line' />}
+            >
               Configurar evaluación
             </Button>
           </Stack>
@@ -188,7 +195,13 @@ export function AssistantGradeSchemeCard({
             </Box>
           </Stack>
 
-          <Button variant='outlined' size='small' onClick={onConfigure} startIcon={<i className='ri-edit-line' />}>
+          <Button
+            data-tour={guideConfiguration ? 'assistant-course-configure' : undefined}
+            variant='outlined'
+            size='small'
+            onClick={onConfigure}
+            startIcon={<i className='ri-edit-line' />}
+          >
             Editar configuración
           </Button>
         </Stack>

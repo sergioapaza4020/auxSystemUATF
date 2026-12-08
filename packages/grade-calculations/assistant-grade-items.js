@@ -26,4 +26,27 @@ function isAssistantGradeItem(item) {
   return assistantGradeItemLabel(item.name) !== undefined;
 }
 
-module.exports = { assistantGradeItemLabel, isAssistantGradeItem };
+function normalizeEvaluationName(name) {
+  return name
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/gu, " ")
+    .toLowerCase()
+    .normalize("NFC");
+}
+
+function isRetiredGlobalGradeItem(item) {
+  return (
+    item.scopeCourseId == null &&
+    ["parciales", "examen final", "segundo turno"].includes(
+      normalizeEvaluationName(item.name),
+    )
+  );
+}
+
+module.exports = {
+  assistantGradeItemLabel,
+  isAssistantGradeItem,
+  normalizeEvaluationName,
+  isRetiredGlobalGradeItem,
+};

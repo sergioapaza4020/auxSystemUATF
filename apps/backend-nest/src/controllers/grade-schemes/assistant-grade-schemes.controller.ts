@@ -1,4 +1,5 @@
 import type { JwtPayload } from '@common/types/jwt-payload.type';
+import { IsString, Length } from 'class-validator';
 import { Query } from '@nestjs/common';
 import { AssistantSchemeQueryDto } from 'src/dtos/assistant-grade-schemes/assistant-scheme-query.dto';
 import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
@@ -21,11 +22,43 @@ import {
 } from 'src/dtos/assistant-grade-schemes/assistant-grade-scheme.dto';
 import { AssistantGradeSchemesService } from 'src/services/grade-schemes/assistant-grade-schemes.service';
 
+class EvaluationTypeDto {
+  @IsString()
+  @Length(1, 120)
+  name: string;
+}
+
 @ApiBearerAuth('access-token')
 @Controller('assistant-grade-schemes')
 @ApiTags('Assistant grade schemes')
 export class AssistantGradeSchemesController {
   constructor(private readonly assistantGradeSchemesService: AssistantGradeSchemesService) {}
+
+  @Permissions('assistant-grade-scheme.get-one')
+  @Get('course/:idCourse/types')
+  getTypes(
+    @Query() query: AssistantSchemeQueryDto,
+    @CurrentUser() user: JwtPayload,
+    @Param('idCourse', ParseIntPipe) idCourse: number,
+  ) {
+    return this.assistantGradeSchemesService.getTypes(user.idUser, idCourse, query.enrollmentId);
+  }
+
+  @Permissions('assistant-grade-scheme.create', 'assistant-grade-scheme.update')
+  @Post('course/:idCourse/types')
+  createType(
+    @Query() query: AssistantSchemeQueryDto,
+    @CurrentUser() user: JwtPayload,
+    @Param('idCourse', ParseIntPipe) idCourse: number,
+    @Body() dto: EvaluationTypeDto,
+  ) {
+    return this.assistantGradeSchemesService.createType(
+      user.idUser,
+      idCourse,
+      dto.name,
+      query.enrollmentId,
+    );
+  }
 
   @Permissions('assistant-grade-scheme.get-one')
   @Get('course/:idCourse')

@@ -18,9 +18,12 @@ export interface IAssistantGradeSchemeDetail {
 
 export interface IAssistantGradeScheme {
   idGradeScheme: number;
+  updatedAt?: string;
   name: string;
   description?: string;
   assistantPercentage: number;
+  attendanceEnabled?: boolean;
+  practicesEnabled?: boolean;
   isActive: boolean;
   details: IAssistantGradeSchemeDetail[];
   archivedDetails?: IAssistantGradeSchemeDetail[];
@@ -39,7 +42,10 @@ export interface IAssistantGradeSchemeDetailCreate {
 
 export interface IAssistantGradeSchemeCreate {
   deactivateDetailIds?: number[];
+  expectedUpdatedAt?: string;
   assistantPercentage: number;
+  attendanceEnabled?: boolean;
+  practicesEnabled?: boolean;
   name?: string;
   description?: string;
   details: IAssistantGradeSchemeDetailCreate[];

@@ -56,6 +56,7 @@ interface AttendanceHistoryProps {
   onSelectSession: (idSession: number) => void;
   onCreateSession?: () => void;
   disabled?: boolean;
+  readOnly?: boolean;
   onEditDate?: (id: number, date: string) => void;
   onDeleteSession?: (id: number) => void;
   onRefresh?: () => void;
@@ -72,6 +73,7 @@ export function AttendanceHistory({
   onSelectSession,
   onCreateSession,
   disabled = false,
+  readOnly = false,
   onEditDate,
   onDeleteSession,
   onRefresh,
@@ -99,7 +101,9 @@ export function AttendanceHistory({
           </Typography>
 
           <Typography variant='body2' color='text.secondary'>
-            Abre una sesión para revisar o ajustar su asistencia.
+            {readOnly
+              ? 'Solo puedes consultar las sesiones de asistencia registradas.'
+              : 'Abre una sesión para revisar o ajustar su asistencia.'}
           </Typography>
         </Box>
         <TextField
@@ -110,7 +114,7 @@ export function AttendanceHistory({
         />
       </TableToolbar>
 
-      <Box sx={{ p: 2 }}>
+      <Box data-tour={!loading ? 'assistant-attendance-history' : undefined} sx={{ p: 2 }}>
         {loading && <LinearProgress />}
         {loading && !sessions.length ? (
           <PageLoading minHeight={0} sx={{ p: 4 }} />
@@ -120,7 +124,12 @@ export function AttendanceHistory({
               No hay sesiones de asistencia registradas.
             </Typography>
             {onCreateSession && (
-              <Button variant='outlined' disabled={disabled} onClick={onCreateSession}>
+              <Button
+                data-tour={!disabled ? 'assistant-attendance-history-create' : undefined}
+                variant='outlined'
+                disabled={disabled}
+                onClick={onCreateSession}
+              >
                 Crear primera sesión
               </Button>
             )}

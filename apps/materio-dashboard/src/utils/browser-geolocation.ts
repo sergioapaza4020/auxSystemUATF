@@ -15,6 +15,12 @@ export function requestCurrentBrowserPosition(
   resolve: (position: AttendanceCheckInPayload) => void,
   reject: (error: BrowserLocationError) => void,
 ): void {
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    reject(new BrowserLocationError(4));
+
+    return;
+  }
+
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
     reject(new BrowserLocationError(0));
 

@@ -38,6 +38,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
 import type { JwtPayload } from '@common/types/jwt-payload.type';
+import { hasAcademicScope } from '@common/utils/academic-role-scope';
 import {
   UserImportPreview,
   UserImportPreviewQueryDto,
@@ -218,13 +219,15 @@ export class UsersController {
     return this.usersService.reactivate(idUser, actor.idUser);
   }
 
-  @Permissions('user.update')
+  @Permissions('user.update', 'academic-scope.manage-member')
   @Patch(':idUser')
   async update(
     @Param('idUser', ParseIntPipe) idUser: number,
     @Body() dto: UserUpdateDto,
     @CurrentUser() actor: JwtPayload,
   ) {
-    return this.usersService.update(idUser, dto, actor.idUser);
+    return hasAcademicScope(actor)
+      ? this.usersService.update(idUser, dto, actor.idUser, actor)
+      : this.usersService.update(idUser, dto, actor.idUser);
   }
 }

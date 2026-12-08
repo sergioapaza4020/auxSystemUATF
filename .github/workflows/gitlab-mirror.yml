@@ -1,0 +1,46 @@
+name: Sync GitHub to GitLab
+
+on:
+  push:
+    branches:
+    - main
+    - dev
+    - test
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Sync branches and tags to GitLab
+      env:
+        GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+      run: |
+        set -euo pipefail
+
+        test -n "$GITLAB_TOKEN"
+
+        git remote add gitlab \
+          "https://oauth2:${GITLAB_TOKEN}@gitlab.com/Zergio23/auxsystemuatf.git"
+
+        git fetch origin '+refs/heads/*:refs/remotes/origin/*' --tags
+
+        for branch in main dev test; do
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            git push gitlab \
+              "refs/remotes/origin/$branch:refs/heads/$branch"
+          fi
+        done
+
+        git push gitlab --tags

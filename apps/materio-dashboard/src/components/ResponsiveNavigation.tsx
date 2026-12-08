@@ -22,6 +22,7 @@ export default function ResponsiveNavigation({
   value,
   onSelect,
   focusSection,
+  tourTarget,
   children,
 }: {
   label: string;
@@ -29,6 +30,7 @@ export default function ResponsiveNavigation({
   value: string | undefined;
   onSelect: (id: string) => void;
   focusSection?: (id: string) => void;
+  tourTarget?: string;
   children: ReactNode;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -84,7 +86,7 @@ export default function ResponsiveNavigation({
   }, [compact]);
 
   return (
-    <Box ref={container} sx={{ position: 'relative', minWidth: 0, overflow: 'clip' }}>
+    <Box ref={container} data-tour={tourTarget} sx={{ position: 'relative', minWidth: 0, overflow: 'clip' }}>
       {/* Keep measuring the inline links while only the compact control is available. */}
       <Box
         ref={inline}

@@ -2,6 +2,26 @@ import { Permission } from 'src/entities/permissions/permissions.entity';
 import { DeepPartial } from 'typeorm';
 
 export const permissionsData: DeepPartial<Permission>[] = [
+  { name: 'academic-scope.read', description: 'Read scoped academic records' },
+  {
+    name: 'academic-scope.manage-member',
+    description: 'Update academic identity in the assigned career',
+  },
+  {
+    name: 'academic-scope.revoke-session',
+    description: 'Revoke a non-privileged session in the assigned career',
+  },
+  {
+    name: 'academic-scope.manage-course',
+    description: 'Manage courses exclusive to the assigned career',
+  },
+  { name: 'academic-scope.assign-admin', description: 'Assign an administrator to a career' },
+  {
+    name: 'academic-scope.manage-enrollment',
+    description: 'Manage enrollments in the assigned career',
+  },
+  { name: 'faculty.update', description: 'Update a faculty' },
+  { name: 'user.reset-password', description: 'Start administrative password recovery' },
   { name: 'audit-log.read', description: 'Read authorized audit history' },
   { name: 'attendance.qr.get', description: 'Get QR code for own open attendance session' },
   {

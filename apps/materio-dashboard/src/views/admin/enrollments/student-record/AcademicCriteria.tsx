@@ -248,6 +248,11 @@ export function AcademicCriteria({
                             <Typography variant='body2' fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
                               {activity.name}
                             </Typography>
+                            {activity.countsTowardGrade === false && (
+                              <Typography variant='caption' color='text.secondary'>
+                                No cuenta para el promedio
+                              </Typography>
+                            )}
                             <Typography variant='caption' color='text.secondary'>
                               {activity.dueDate ? formatGradeDeadline(activity.dueDate) : '--'}
                             </Typography>

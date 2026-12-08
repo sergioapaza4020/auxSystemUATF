@@ -72,10 +72,10 @@ describe('Vertical navigation sections and permissions', () => {
   it.each([
     ['STUDENT', false, false],
     ['ASSISTANT', false, false],
-    ['ADMIN', false, true],
+    ['ADMIN', false, false],
     ['TEACHER', false, false],
     ['DIRECTOR', false, false],
-    ['DEAN', false, true],
+    ['DEAN', false, false],
     ['SUPERADMIN', true, true],
   ] as const)(
     'uses the real role matrix for %s even when every permission is granted',
@@ -97,10 +97,11 @@ describe('Vertical navigation sections and permissions', () => {
     },
   );
 
-  it.each(adminItems)('shows only the administrative item granted by %s for ADMIN', (permission, href) => {
+  it.each(adminItems)('hides legacy administrative navigation for ADMIN with %s', (permission, href) => {
     const html = renderMenu([permission]);
 
-    expect(sectionLinks(html, 'Administración')).toEqual([href]);
+    expect(sectionLinks(html, 'Administración')).toEqual([]);
+    expect(html).not.toContain(href);
     expect(html).not.toContain('aria-label="Superadministración"');
 
     for (const [, otherHref] of items) {
@@ -123,18 +124,19 @@ describe('Vertical navigation sections and permissions', () => {
     expect(renderMenu(['role.get-all', 'permission.get-all', 'sessions.get-all'], [role])).not.toContain('<section');
   });
 
-  it('keeps only Usuarios for ADMIN with user.get-all and does not grant other items by role', () => {
+  it('hides the global user catalog for ADMIN even when the old grant is present', () => {
     const html = renderMenu(['user.get-all'], ['ADMIN']);
 
-    expect(sectionLinks(html, 'Administración')).toEqual(['/dashboard/super-admin/users']);
+    expect(sectionLinks(html, 'Administración')).toEqual([]);
+    expect(html).not.toContain('/dashboard/super-admin/users');
     expect(html).not.toContain('href="/dashboard/super-admin/roles"');
     expect(html).not.toContain('href="/dashboard/super-admin/permissions"');
   });
 
   it.each([
     [['STUDENT', 'ASSISTANT'], false, false],
-    [['STUDENT', 'ADMIN'], false, true],
-    [['TEACHER', 'DEAN'], false, true],
+    [['STUDENT', 'ADMIN'], false, false],
+    [['TEACHER', 'DEAN'], false, false],
     [['ADMIN', 'SUPERADMIN'], true, true],
     [['CUSTOM', 'SUPERADMIN'], true, true],
   ] as const)('considers every role in %j', (roles, superSection, adminSection) => {
@@ -142,6 +144,11 @@ describe('Vertical navigation sections and permissions', () => {
 
     expect(html.includes('aria-label="Superadministración"')).toBe(superSection);
     expect(html.includes('aria-label="Administración"')).toBe(adminSection);
+  });
+
+  it.each(['ADMIN', 'TEACHER', 'DIRECTOR', 'DEAN'])('shows the scoped entry for %s only with its grant', (role) => {
+    expect(renderMenu([], [role])).not.toContain('/dashboard/academic-scope');
+    expect(renderMenu(['academic-scope.read'], [role])).toContain('/dashboard/academic-scope');
   });
 
   it('preserves the SUPERADMIN permission bypass and link order', () => {

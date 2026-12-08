@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useRouter } from 'next/navigation';
@@ -25,7 +25,8 @@ import { visuallyHidden } from '@mui/utils';
 import { getReportContexts, getReportWorkspace } from '@/api/reports.service';
 import { DateField } from '@/components/DateField';
 import Link from '@/components/Link';
-import SectionNavigation from '@/components/SectionNavigation';
+import SectionNavigation, { getScrollRoot } from '@/components/SectionNavigation';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { useReportDraft } from '@/hooks/reports/useReportDraft';
 import { useReportSessionMetadata } from '@/hooks/reports/useReportSessionMetadata';
 import { ReportPresentationDocuments } from './ReportPresentationDocuments';
@@ -148,7 +149,31 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
   const { workspace, draft, data, setData, dirty, status, error, refreshError, save, refresh, confirmSaved } =
     reportDraft;
 
-  const { setExternalDirty } = reportDraft;
+  const { setExternalDirty, pauseAutosave } = reportDraft;
+  const editor = useRef<HTMLDivElement>(null);
+  const tourScroll = useRef<{ root: Element; top: number; left: number }>();
+
+  const onTourRunningChange = useCallback(
+    (running: boolean) => {
+      pauseAutosave(running);
+      const screen = editor.current;
+
+      if (running && screen) {
+        const root = getScrollRoot(screen) ?? document.scrollingElement;
+
+        if (root) tourScroll.current = { root, top: root.scrollTop, left: root.scrollLeft };
+      } else {
+        const previous = tourScroll.current;
+
+        tourScroll.current = undefined;
+
+        if (screen?.isConnected && previous) {
+          previous.root.scrollTo({ top: previous.top, left: previous.left, behavior: 'instant' });
+        }
+      }
+    },
+    [pauseAutosave],
+  );
 
   const sessionMetadata = useReportSessionMetadata(workspace.academic.sessions);
 
@@ -160,6 +185,7 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
 
   const [contexts, setContexts] = useState<ReportContext[]>([initial.academic.context]);
   const [contextsError, setContextsError] = useState(false);
+  const [contextsLoaded, setContextsLoaded] = useState(false);
   const [contextAttempt, retryContexts] = useState(0);
   const { academic, missingSessionIds, form } = workspace;
   const { context, assistant, careers, students, sessions, grades, activities } = academic;
@@ -199,10 +225,14 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
         if (active) {
           setContexts(available);
           setContextsError(false);
+          setContextsLoaded(true);
         }
       },
       () => {
-        if (active) setContextsError(true);
+        if (active) {
+          setContextsError(true);
+          setContextsLoaded(false);
+        }
       },
     );
 
@@ -287,11 +317,21 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
   }
 
   return (
-    <Stack spacing={3} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-      <Typography component='h1' variant='h4'>
+    <Stack ref={editor} spacing={3} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+      <Typography component='h1' variant='h4' data-tour='assistant-reports-heading'>
         Preparación del informe semestral
       </Typography>
+      {contextsLoaded &&
+        !contextsError &&
+        contexts.some((item) => item.enrollmentId === context.enrollmentId && item.contextKey === context.contextKey) &&
+        !error &&
+        !refreshError &&
+        !Object.keys(sessionMetadata.errors).length &&
+        !savingAll &&
+        !downloading &&
+        status !== 'saving' && <TourLauncher id='assistant-reports' onRunningChange={onTourRunningChange} />}
       <TextField
+        data-tour='assistant-reports-context'
         select
         fullWidth
         label='Materia, grupo y semestre'
@@ -367,6 +407,7 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
       )}
       <SectionNavigation
         label='Secciones del informe'
+        tourControlsTarget='assistant-reports-sections'
         items={sections}
         responsive
         heading={(active) => (
@@ -379,6 +420,7 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
                 sx={{ flexShrink: 0 }}
                 disabled={saveDisabled}
                 onClick={() => void saveAll()}
+                data-tour='assistant-reports-save'
               >
                 {savingAll ? 'Guardando…' : 'Guardar'}
               </Button>
@@ -432,6 +474,7 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
         <TextField
           fullWidth
           label='Nombre del docente'
+          data-tour='assistant-reports-fields'
           value={teacherName}
           disabled={downloading}
           inputProps={{ maxLength: 250 }}
@@ -445,8 +488,8 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
           onChange={(value) => edit('deliveryDate', value || null)}
           fullWidth
         />
-        {textField('recipient', 'Destinatario institucional', 250, false)}
-        {textField('recipientTitle', 'Cargo y unidad del destinatario', 250, false)}
+        {textField('recipient', 'Destinatario de la carta', 250, false)}
+        {textField('recipientTitle', 'Cargo del destinatario de la carta', 250, false)}
         {academic.presentationRecipient && !data.fields.recipient?.trim() && !data.fields.recipientTitle?.trim() && (
           <Typography variant='body2'>
             Destinatario del catálogo académico {academic.presentationRecipient.name} ·{' '}
@@ -476,7 +519,7 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
         {sessions === null ? (
           <Alert severity='info'>Las sesiones no están disponibles con tus permisos actuales.</Alert>
         ) : (
-          <Typography>{sessions.length} sesiones registradas</Typography>
+          <Typography data-tour='assistant-reports-classes'>{sessions.length} sesiones registradas</Typography>
         )}
         {sessions?.map((session) => {
           const local = data.classes[session.id];

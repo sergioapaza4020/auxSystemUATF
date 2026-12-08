@@ -4,6 +4,8 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { Button, Dialog, Tabs } from '@mui/material';
 
 import AttendancePage from '@/app/dashboard/enrollments/[idEnrollment]/attendance/page';
+import { TourLauncher } from '@/components/tours/TourLauncher';
+import { UserRole } from '@/enums/userRole';
 import ResponsiveNavigation from '@/components/ResponsiveNavigation';
 import { AttendanceStatus as S } from '@/enums/attendanceStatus';
 import { AttendanceSheet } from './AttendanceSheet';
@@ -49,7 +51,13 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/hooks/useSnackbar', () => ({ useSnackbar: () => mocks }));
-const enrollment = { idEnrollment: 20, course: { idCourse: 3, code: 'SIS', name: 'Materia' } };
+
+const enrollment = {
+  idEnrollment: 20,
+  role: UserRole.ASSISTANT,
+  isActive: true,
+  course: { idCourse: 3, code: 'SIS', name: 'Materia' },
+};
 
 vi.mock('@/hooks/enrollments/useEnrollment', () => ({ useEnrollment: () => ({ enrollment, loading: false }) }));
 vi.mock('@/hooks/attendances/useAttendances', () => ({
@@ -103,6 +111,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.stubGlobal('window', { setTimeout, clearTimeout, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  enrollment.role = UserRole.ASSISTANT;
   mocks.user.roles = ['SUPERADMIN'];
   mocks.user.permissions = [];
   mocks.load.mockResolvedValue(data);
@@ -120,6 +129,24 @@ const find = <P,>(tree: React.ReactNode, type: unknown) => elements<P>(tree, typ
 
 type Sheet = React.ComponentProps<typeof AttendanceSheet>;
 type History = React.ComponentProps<typeof AttendanceHistory>;
+
+it('offers the guide only for the active assistant enrollment and a readable session history', async () => {
+  mocks.user.roles = ['STUDENT', 'ASSISTANT'];
+  mocks.user.permissions = ['attendance.session.get-by-enrollment', 'enrollment.get-students-by-enrollment'];
+  const h = hookHarness(AttendancePage);
+
+  cleanups.push(h.unmount);
+  expect(elements(h.render(), TourLauncher)).toHaveLength(0);
+  await vi.runAllTimersAsync();
+  expect(find<React.ComponentProps<typeof TourLauncher>>(h.render(), TourLauncher).id).toBe('assistant-attendance');
+  enrollment.role = UserRole.STUDENT;
+  expect(elements(h.render(), TourLauncher)).toHaveLength(0);
+  enrollment.role = UserRole.ASSISTANT;
+  mocks.user.permissions = [];
+  expect(elements(h.render(), TourLauncher)).toHaveLength(0);
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
 
 async function open() {
   const h = hookHarness(AttendancePage);

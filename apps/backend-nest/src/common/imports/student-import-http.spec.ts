@@ -24,7 +24,7 @@ describe.each(['enrollment', 'career'] as const)('%s import HTTP contract', (kin
   let app: INestApplication;
   const actor = {
     idUser: 9,
-    roles: ['ADMIN'],
+    roles: ['IMPORT_OPERATOR'],
     permissions: ['enrollment.create', 'career.update'],
   };
   const service = {
@@ -63,7 +63,16 @@ describe.each(['enrollment', 'career'] as const)('%s import HTTP contract', (kin
   });
   beforeEach(() => {
     jest.clearAllMocks();
+    actor.roles = ['IMPORT_OPERATOR'];
     actor.permissions = ['enrollment.create', 'career.update'];
+  });
+  it('blocks an unscoped import even when ADMIN holds a legacy grant', async () => {
+    actor.roles = ['ADMIN'];
+    await request(app.getHttpServer() as Server)
+      .post(path)
+      .send({ operationId: id })
+      .expect(403);
+    expect(service.import).not.toHaveBeenCalled();
   });
   it('returns the same nested preview contract for POST and subsequent GET', async () => {
     let post = request(app.getHttpServer() as Server).post(`${path}/preview`);

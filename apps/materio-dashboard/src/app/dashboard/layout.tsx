@@ -9,6 +9,7 @@ import VerticalLayout from '@layouts/VerticalLayout';
 import Providers from '@components/Providers';
 import Navigation from '@components/layout/vertical/Navigation';
 import Navbar from '@components/layout/vertical/Navbar';
+import { TourContextProvider } from '@/components/tours/TourContext';
 
 const Layout = async ({ children }: ChildrenType) => {
   // Vars
@@ -16,13 +17,15 @@ const Layout = async ({ children }: ChildrenType) => {
 
   return (
     <Providers direction={direction}>
-      <LayoutWrapper
-        verticalLayout={
-          <VerticalLayout navigation={<Navigation />} navbar={<Navbar />}>
-            {children}
-          </VerticalLayout>
-        }
-      />
+      <TourContextProvider>
+        <LayoutWrapper
+          verticalLayout={
+            <VerticalLayout navigation={<Navigation />} navbar={<Navbar />}>
+              {children}
+            </VerticalLayout>
+          }
+        />
+      </TourContextProvider>
     </Providers>
   );
 };

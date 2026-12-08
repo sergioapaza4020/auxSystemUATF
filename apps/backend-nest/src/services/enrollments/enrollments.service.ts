@@ -2,6 +2,11 @@ import { AuditService } from '../audit/audit.service';
 import { recordAdministrativeChange } from '../audit/administrative-audit';
 import { academicAttendanceCounts } from '@common/utils/attendance-academic-counts';
 import { activeCriteria } from '@repo/grade-calculations';
+import type { JwtPayload } from '@common/types/jwt-payload.type';
+import {
+  assertManagedEnrollment,
+  requireAdministrativeCareer,
+} from '@common/utils/career-administration-scope';
 import { StudentRosterQueryDto } from 'src/dtos/enrollments/student-roster-query.dto';
 import { getStudentRosterPage } from '@common/utils/student-roster';
 import {
@@ -128,13 +133,17 @@ export class EnrollmentsService {
     return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
   }
 
-  async create(dto: EnrollmentCreateDto, actorId?: number) {
+  async create(dto: EnrollmentCreateDto, actorId?: number, administrator?: JwtPayload) {
     return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const idCareer = administrator
+        ? await requireAdministrativeCareer(manager, administrator)
+        : undefined;
       const repository = manager.getRepository(Enrollment);
       const data = await this.resolveEnrollment(
         { ...dto },
         actorId === undefined ? undefined : manager,
       );
+      if (idCareer !== undefined) await assertManagedEnrollment(manager, idCareer, data);
       const existing = await repository.findOne({
         where: {
           user: { idUser: data.user.idUser },
@@ -165,17 +174,29 @@ export class EnrollmentsService {
     });
   }
 
-  async getOneById(idEnrollment: number) {
+  async getOneById(idEnrollment: number, ownerId?: number) {
     const enrollment = await this.enrollmentRepository.findOne({
-      where: { idEnrollment, isActive: true },
+      where: {
+        idEnrollment,
+        isActive: true,
+        ...(ownerId !== undefined && { user: { idUser: ownerId } }),
+      },
       relations: { user: true, semester: true, course: true },
     });
     if (!enrollment) throw new NotFoundException('Matrícula no encontrada');
     return enrollment;
   }
 
-  async update(idEnrollment: number, dto: EnrollmentUpdateDto, actorId?: number) {
+  async update(
+    idEnrollment: number,
+    dto: EnrollmentUpdateDto,
+    actorId?: number,
+    administrator?: JwtPayload,
+  ) {
     return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const idCareer = administrator
+        ? await requireAdministrativeCareer(manager, administrator)
+        : undefined;
       const repository = manager.getRepository(Enrollment);
       const locked = await repository.findOne({
         where: { idEnrollment, isActive: true },
@@ -186,6 +207,7 @@ export class EnrollmentsService {
         where: { idEnrollment },
         relations: { user: true, course: true, semester: true },
       });
+      if (idCareer !== undefined) await assertManagedEnrollment(manager, idCareer, enrollment);
       const before = enrollmentAuditState(enrollment);
       const data = await this.resolveEnrollment(
         {
@@ -198,6 +220,7 @@ export class EnrollmentsService {
         },
         actorId === undefined ? undefined : manager,
       );
+      if (idCareer !== undefined) await assertManagedEnrollment(manager, idCareer, data);
       const duplicate = await repository.findOne({
         where: {
           user: { idUser: data.user.idUser },
@@ -250,8 +273,11 @@ export class EnrollmentsService {
     });
   }
 
-  async delete(idEnrollment: number, actorId?: number) {
+  async delete(idEnrollment: number, actorId?: number, administrator?: JwtPayload) {
     return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const idCareer = administrator
+        ? await requireAdministrativeCareer(manager, administrator)
+        : undefined;
       const repository = manager.getRepository(Enrollment);
       if (actorId !== undefined)
         await repository.findOne({ where: { idEnrollment }, lock: { mode: 'pessimistic_write' } });
@@ -260,6 +286,7 @@ export class EnrollmentsService {
         relations: { user: true, semester: true, course: true },
       });
       if (!enrollment) throw new NotFoundException('Matrícula no encontrada');
+      if (idCareer !== undefined) await assertManagedEnrollment(manager, idCareer, enrollment);
       const before = enrollmentAuditState(enrollment);
       enrollment.isActive = false;
       const saved = await repository.save(enrollment);
@@ -281,8 +308,11 @@ export class EnrollmentsService {
     });
   }
 
-  async reactivate(idEnrollment: number, actorId?: number) {
+  async reactivate(idEnrollment: number, actorId?: number, administrator?: JwtPayload) {
     return this.enrollmentRepository.manager.transaction(async (manager) => {
+      const idCareer = administrator
+        ? await requireAdministrativeCareer(manager, administrator)
+        : undefined;
       const repository = manager.getRepository(Enrollment);
       if (actorId !== undefined)
         await repository.findOne({ where: { idEnrollment }, lock: { mode: 'pessimistic_write' } });
@@ -291,6 +321,7 @@ export class EnrollmentsService {
         relations: { user: true, semester: true, course: true },
       });
       if (!enrollment) throw new NotFoundException('Matrícula inactiva no encontrada');
+      if (idCareer !== undefined) await assertManagedEnrollment(manager, idCareer, enrollment);
       await this.resolveEnrollment(
         {
           username: enrollment.user.username,
@@ -431,7 +462,13 @@ export class EnrollmentsService {
     }
 
     withActiveActivities(enrollment.course.gradeScheme);
-    return enrollment;
+    if (enrollment.role !== CourseRelations.ASSISTANT) return enrollment;
+
+    const scheme = await this.enrollmentRepository.manager.getRepository(GradeScheme).findOne({
+      where: { assistantEnrollment: { idEnrollment } },
+      select: { idGradeScheme: true, attendanceEnabled: true },
+    });
+    return { ...enrollment, attendanceEnabled: scheme?.attendanceEnabled ?? true };
   }
 
   async getManagedEnrollment(
@@ -622,6 +659,7 @@ export class EnrollmentsService {
         .where('detail.id_grade_scheme = :schemeId', { schemeId: scheme.idGradeScheme })
         .andWhere('activity.deletedAt IS NULL')
         .andWhere('activity.isActive = true')
+        .andWhere('activity.countsTowardGrade = true')
         .groupBy('activity.id_grade_scheme_detail')
         .getRawMany<{ detailId: number; count: string }>();
     const readGradeScores = () =>
@@ -630,7 +668,10 @@ export class EnrollmentsService {
         .createQueryBuilder('grade')
         .select('grade.id_enrollment', 'enrollmentId')
         .addSelect('grade.id_grade_scheme_detail', 'detailId')
-        .addSelect('SUM(grade.score) FILTER (WHERE grade.id_activity IS NOT NULL)', 'activityTotal')
+        .addSelect(
+          'SUM(grade.score) FILTER (WHERE grade.id_activity IS NOT NULL AND activity.counts_toward_grade = true)',
+          'activityTotal',
+        )
         .addSelect('MAX(grade.score) FILTER (WHERE grade.id_activity IS NULL)', 'directScore')
         .innerJoin('grade.gradeSchemeDetail', 'detail')
         .leftJoin('grade.activity', 'activity')

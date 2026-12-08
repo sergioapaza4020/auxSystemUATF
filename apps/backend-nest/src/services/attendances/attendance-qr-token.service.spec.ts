@@ -33,6 +33,16 @@ describe('QR HMAC and temporal contract', () => {
     jest.replaceProperty(process, 'env', { ...process.env, ...config });
     service = new AttendanceQrTokenService();
   });
+  it('refuses emission when server keys are absent', () => {
+    delete process.env.ATTENDANCE_QR_KEYS_JSON;
+    delete process.env.ATTENDANCE_QR_ACTIVE_KID;
+    expect(() => new AttendanceQrTokenService().issue(session(), boundary)).toThrow();
+    try {
+      new AttendanceQrTokenService().issue(session(), boundary);
+    } catch (error: unknown) {
+      expect(error).toMatchObject({ status: 503, response: { code: 'QR_NOT_AVAILABLE' } });
+    }
+  });
   afterEach(() => jest.restoreAllMocks());
 
   it('uses the documented HMAC message, is deterministic across independent instances, and contains no user JWT', () => {
@@ -61,7 +71,7 @@ describe('QR HMAC and temporal contract', () => {
         process.execPath,
         [
           '-r',
-          require.resolve('ts-node/register'),
+          require.resolve('ts-node/register/transpile-only'),
           '-r',
           require.resolve('tsconfig-paths/register'),
           '-e',
@@ -88,7 +98,7 @@ describe('QR HMAC and temporal contract', () => {
       process.execPath,
       [
         '-r',
-        require.resolve('ts-node/register'),
+        require.resolve('ts-node/register/transpile-only'),
         '-r',
         require.resolve('tsconfig-paths/register'),
         '-e',

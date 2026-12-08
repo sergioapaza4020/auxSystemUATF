@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
 
 export function getAttendanceCheckInErrorMessage(error: unknown): string {
   if (error instanceof BrowserLocationError) {
+    if (error.code === 4) return 'Abre la aplicación mediante HTTPS para autorizar tu ubicación de forma segura.';
     if (error.code === 1)
       return 'No pudimos acceder a tu ubicación. Debes permitir el acceso para registrar tu asistencia. Puedes habilitar el permiso desde la configuración del navegador e intentarlo nuevamente.';
     if (error.code === 2)

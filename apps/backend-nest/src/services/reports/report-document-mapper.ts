@@ -9,7 +9,7 @@ import type { ReportsService } from './reports.service';
 import { reportClassHasEvidence, resolvePresentationRecipient } from './report-review';
 import { assistantGradeItemLabel } from '@repo/grade-calculations/assistant-grade-items';
 import { formatReportContactLinks } from './report-contact-links';
-import { averageScores, weightedScore } from '@repo/grade-calculations';
+import { weightedScore } from '@repo/grade-calculations';
 import { attendanceSummary } from '@common/utils/attendance-summary';
 import { AttendanceStatus } from '@common/enums/attendanceStatus';
 import {
@@ -74,10 +74,15 @@ export class ReportDocumentMapper {
         };
       });
     const summary = academic.grades;
+    const weightedCriteria =
+      summary?.scheme?.details.filter(({ percentage }) => percentage > 0) ?? [];
+    const weightedCriterionIds = new Set(
+      weightedCriteria.map(({ idGradeSchemeDetail }) => idGradeSchemeDetail),
+    );
     const grades: DocumentGrades | null = summary?.scheme
       ? {
           assistantPercentage: summary.scheme.assistantPercentage,
-          criteria: summary.scheme.details.map((detail) => ({
+          criteria: weightedCriteria.map((detail) => ({
             id: detail.idGradeSchemeDetail,
             name: detail.name,
             percentage: detail.percentage,
@@ -92,11 +97,15 @@ export class ReportDocumentMapper {
               ci: ci ?? null,
               ru: ru ?? null,
               criteria:
-                student?.details.map(({ idGradeSchemeDetail, rawScore, weightedScore }) => ({
-                  id: idGradeSchemeDetail,
-                  rawScore,
-                  weightedScore,
-                })) ?? [],
+                student?.details
+                  .filter(({ idGradeSchemeDetail }) =>
+                    weightedCriterionIds.has(idGradeSchemeDetail),
+                  )
+                  .map(({ idGradeSchemeDetail, rawScore, weightedScore }) => ({
+                    id: idGradeSchemeDetail,
+                    rawScore,
+                    weightedScore,
+                  })) ?? [],
               final: student?.assistantContribution ?? null,
             };
           }),
@@ -162,8 +171,7 @@ export class ReportDocumentMapper {
                 ({ idActivity }) =>
                   practiceScores.get(`${student.idEnrollment}:${idActivity}`) ?? null,
               );
-              const percentage =
-                practiceResult?.rawScore ?? averageScores(scores, practiceActivities.length);
+              const percentage = practiceResult?.rawScore ?? null;
               return {
                 enrollmentId: student.idEnrollment,
                 student: student.name,

@@ -1,5 +1,7 @@
 'use client';
 
+import { useCallback, useState } from 'react';
+
 import { Alert, Button, Card, CardContent, Chip, CircularProgress, Stack, Typography } from '@mui/material';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 
@@ -9,6 +11,8 @@ import type { IEnrollment } from '@/interfaces/enrollments/enrollment.interface'
 import { UserRole } from '@/enums/userRole';
 import { AttendanceStatus } from '@/enums/attendanceStatus';
 import { hasPermission } from '@/utils/hasPermission';
+
+import { StudentQrScannerDialog } from './StudentQrScannerDialog';
 
 function localDate(value: string) {
   return new Intl.DateTimeFormat('es-BO', {
@@ -59,10 +63,12 @@ export function StudentAttendanceRegistration({
   idEnrollment: number;
   onAcademicRefresh: () => void | Promise<void>;
 }) {
+  const { user } = useAuth();
+  const canScanQr = hasPermission(user, 'attendance.qr.check-in');
+  const [scannerSession, setScannerSession] = useState<number | null>(null);
+  const closeScanner = useCallback(() => setScannerSession(null), []);
   const state = useStudentAttendanceCheckIn(idEnrollment, onAcademicRefresh);
-  const open = state.sessions.filter((session) => session.state === 'OPEN');
-  const upcoming = state.sessions.find((session) => session.state === 'SCHEDULED');
-  const visible = [...open, ...(upcoming ? [upcoming] : [])];
+  const visible = state.sessions.filter((session) => session.state === 'OPEN' || session.state === 'SCHEDULED');
   const busy = state.phase !== 'IDLE';
 
   return (
@@ -125,6 +131,14 @@ export function StudentAttendanceRegistration({
               <Typography variant='body2'>
                 {localDate(session.startsAt)} – {localDate(session.endsAt)} · Bolivia
               </Typography>
+              <Typography variant='body2'>
+                Modalidad:{' '}
+                {session.mode === 'GEOLOCATION_QR'
+                  ? 'QR + ubicación'
+                  : session.mode === 'QR'
+                    ? 'Código QR'
+                    : 'Geolocalización'}
+              </Typography>
               {session.alreadyRegistered ? (
                 <Stack spacing={0.5} role='status'>
                   <Stack direction='row' spacing={1} alignItems='center'>
@@ -147,6 +161,24 @@ export function StudentAttendanceRegistration({
                 </Stack>
               ) : session.state === 'SCHEDULED' ? (
                 <Typography variant='body2'>Disponible desde {localDate(session.startsAt)}.</Typography>
+              ) : session.mode === 'QR' || session.mode === 'GEOLOCATION_QR' ? (
+                <>
+                  <Typography variant='body2'>
+                    {session.mode === 'GEOLOCATION_QR'
+                      ? 'Escanea el QR presentado por el auxiliar y valida tu ubicación para confirmar asistencia.'
+                      : 'Escanea el QR presentado por el auxiliar para confirmar asistencia.'}
+                  </Typography>
+                  {canScanQr && (
+                    <Button
+                      variant='contained'
+                      disabled={busy}
+                      onClick={() => setScannerSession(session.idAttendanceSession)}
+                      sx={{ minHeight: 48, alignSelf: { xs: 'stretch', sm: 'flex-start' } }}
+                    >
+                      Escanear QR
+                    </Button>
+                  )}
+                </>
               ) : (
                 <>
                   <Typography variant='body2'>Debes estar dentro de la zona definida por el auxiliar.</Typography>
@@ -177,6 +209,9 @@ export function StudentAttendanceRegistration({
               )}
             </Stack>
           ))}
+          {canScanQr && scannerSession !== null && (
+            <StudentQrScannerDialog idSession={scannerSession} onClose={closeScanner} />
+          )}
           {state.hasMore && (
             <Typography variant='caption' color='text.secondary'>
               Hay más sesiones disponibles. Esta sección muestra las abiertas recibidas y la próxima programada.

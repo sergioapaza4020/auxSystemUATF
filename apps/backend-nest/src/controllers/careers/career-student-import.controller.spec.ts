@@ -22,8 +22,13 @@ describe('Career student import authorization', () => {
       expect(() => guard.canActivate(context(['ADMIN'], ['user.update']))).toThrow(
         ForbiddenException,
       );
-      expect(guard.canActivate(context(['ADMIN'], ['career.update']))).toBe(true);
-      expect(guard.canActivate(context(['DIRECTOR'], ['career.update']))).toBe(true);
+      expect(() => guard.canActivate(context(['ADMIN'], ['career.update']))).toThrow(
+        ForbiddenException,
+      );
+      expect(guard.canActivate(context(['IMPORT_OPERATOR'], ['career.update']))).toBe(true);
+      expect(() => guard.canActivate(context(['DIRECTOR'], ['career.update']))).toThrow(
+        ForbiddenException,
+      );
       expect(guard.canActivate(context(['SUPERADMIN'], []))).toBe(true);
     },
   );

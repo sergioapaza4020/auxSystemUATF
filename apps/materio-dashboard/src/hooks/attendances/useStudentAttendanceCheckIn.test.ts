@@ -105,6 +105,14 @@ function gpsError(code: number) {
 }
 
 describe('student attendance check-in', () => {
+  it.each(['QR', 'GEOLOCATION_QR'] as const)('refuses direct GPS for %s before requesting location', async (mode) => {
+    mocks.list.mockResolvedValue(envelope([{ ...open, mode }]));
+    const h = await setup();
+
+    await h.render().checkIn(7);
+    expect(mocks.locate).not.toHaveBeenCalled();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
   it('replaces uncertainty with confirmed information after a later manual refresh', async () => {
     const h = await setup();
 

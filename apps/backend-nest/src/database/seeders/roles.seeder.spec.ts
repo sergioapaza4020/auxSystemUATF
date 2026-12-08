@@ -24,6 +24,21 @@ describe('RoleSeeder', () => {
     jest.clearAllMocks();
   });
 
+  it('removes a retired ADMIN grant, preserves custom grants and is idempotent', async () => {
+    const definition = rolesData.find(({ name }) => name === 'ADMIN')!;
+    const old = { name: 'sessions.revoke-one' } as Permission;
+    const custom = { name: 'custom.keep' } as Permission;
+    const role = { name: 'ADMIN', permissions: [old, custom] };
+    roleRepository.findOne.mockResolvedValue(role);
+    permissionRepository.find.mockResolvedValue(definition.permissions.map((name) => ({ name })));
+    await seeder.create(definition);
+    await seeder.create(definition);
+    expect(role.permissions).toContain(custom);
+    expect(role.permissions).not.toContain(old);
+    expect(role.permissions.map(({ name }) => name)).toContain('academic-scope.manage-enrollment');
+    expect(roleRepository.save).toHaveBeenCalledTimes(1);
+  });
+
   it('adds only missing seeded permissions to an existing role', async () => {
     const existingPermission = {
       idPermission: 1,

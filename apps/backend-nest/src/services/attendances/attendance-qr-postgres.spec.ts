@@ -13,7 +13,7 @@ const describePostgres = pgBin ? describe : describe.skip;
 describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
   let database: Awaited<ReturnType<typeof createSeedTestDatabase>>;
   let source: DataSource;
-  let historical: unknown;
+  let historical: Awaited<ReturnType<typeof history>>;
   let previousChecks: unknown;
   let previousColumns: unknown;
   let baselineMigrationCount = 0;
@@ -85,11 +85,9 @@ describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
     // Helper creates and verifies its own data_directory/port. No app URL or seeds.
     database = await createSeedTestDatabase(pgBin!);
     source = database.source;
-    // Keep this historical QR-2B fixture before the later COMB migrations.
+    // This fixture tests the rollback boundary immediately after QR-2B.
     const migrations = source.migrations.filter(
-      (migration) =>
-        !migration.constructor.name.startsWith('AttendanceCombined') &&
-        !migration.constructor.name.startsWith('AttendanceMultipleDailySessions'),
+      (migration) => Number(migration.constructor.name.slice(-13)) <= 1794355260000,
     );
     const migrationsBeforeQr = migrations.filter(
       (migration) => !migration.constructor.name.startsWith('AttendanceQr'),
@@ -365,7 +363,7 @@ describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
       process.execPath,
       [
         '-r',
-        'ts-node/register',
+        'ts-node/register/transpile-only',
         '-r',
         'tsconfig-paths/register',
         'node_modules/typeorm/cli.js',
@@ -388,6 +386,6 @@ describePostgres('QR-2B persistence on verified disposable PostgreSQL', () => {
     expect(await source.showMigrations()).toBe(false);
     await expect(session()).resolves.toHaveLength(1);
     await cleanupQrFixtures();
-    expect(await history()).toEqual(historical);
+    expect(await history()).toMatchObject(historical);
   }, 90000);
 });

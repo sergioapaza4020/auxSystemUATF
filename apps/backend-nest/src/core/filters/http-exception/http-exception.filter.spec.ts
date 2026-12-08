@@ -1,6 +1,7 @@
 import { ArgumentsHost, BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { AttendanceCheckInException } from '@common/errors/attendance-check-in.exception';
 import { AttendanceCheckInCode } from '@common/enums/attendanceCheckInCode';
+import { QueryFailedError } from 'typeorm';
 import { HttpExceptionFilter } from './http-exception.filter';
 
 function captureResponse(exception: Error) {
@@ -53,6 +54,24 @@ describe('HttpExceptionFilter', () => {
         code: 'ALREADY_REGISTERED',
         message: 'Tu asistencia ya está registrada para esta sesión.',
         path: '/api/attendances/sessions/1/qr',
+      }),
+    );
+  });
+
+  it('returns a conflict for a disabled tool without exposing database details', () => {
+    const error = new QueryFailedError(
+      'INSERT internal',
+      [],
+      Object.assign(new Error('private'), {
+        code: '23514',
+        constraint: 'academic_tool_attendance',
+      }),
+    );
+    const { status, json } = captureResponse(error);
+    expect(status).toHaveBeenCalledWith(409);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'Control de asistencia no habilitado para esta materia.',
       }),
     );
   });

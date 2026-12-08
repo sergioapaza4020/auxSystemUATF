@@ -175,6 +175,7 @@ export function useStudentAttendanceCheckIn(
       !idEnrollment ||
       !session ||
       session.state !== 'OPEN' ||
+      (session.mode !== undefined && session.mode !== 'GEOLOCATION') ||
       session.alreadyRegistered ||
       confirmed.current.has(idSession) ||
       blockedIds.includes(idSession)

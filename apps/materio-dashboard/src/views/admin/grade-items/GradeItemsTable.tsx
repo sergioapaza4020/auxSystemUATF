@@ -193,6 +193,7 @@ export function GradeItemsTable() {
             </DataTableContainer>
             <PaginationTable
               count={filtered.length}
+              rowsPerPageOptions={[10, 20]}
               page={page}
               rowsPerPage={rowsPerPage}
               onPageChange={handleChangePage}

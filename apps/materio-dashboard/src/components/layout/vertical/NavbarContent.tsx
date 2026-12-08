@@ -8,6 +8,7 @@ import classnames from 'classnames';
 import NavToggle from './NavToggle';
 import ModeDropdown from '@components/layout/shared/ModeDropdown';
 import UserDropdown from '@components/layout/shared/UserDropdown';
+import { TourHelpButton } from '@/components/tours/TourHelpButton';
 
 // Util Imports
 import { verticalLayoutClasses } from '@layouts/utils/layoutClasses';
@@ -44,6 +45,7 @@ const NavbarContent = () => {
         }}
       >
         <ModeDropdown />
+        <TourHelpButton />
         <UserDropdown />
       </Box>
     </div>

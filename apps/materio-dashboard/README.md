@@ -87,10 +87,10 @@ Crear `apps/materio-dashboard/.env.local` a partir de [`.env.example`](.env.exam
 <summary><strong>📋 Ejemplo local de orígenes</strong></summary>
 
 ```dotenv
-NEXT_PUBLIC_API_URL=http://localhost:3001
-AUTH_PUBLIC_ORIGIN=http://localhost:3000
-AUTH_API_ORIGIN=http://localhost:3001
-AUTH_TRANSPORT_KEY=<CLAVE_PRIVADA_DE_32_BYTES_EN_HEX>
+NEXT_PUBLIC_API_URL=
+AUTH_PUBLIC_ORIGIN=
+AUTH_API_ORIGIN=
+AUTH_TRANSPORT_KEY=
 ```
 
 Es un ejemplo parcial: completa el resto de variables necesarias según `.env.example`. La misma clave `AUTH_TRANSPORT_KEY` debe configurarse en el servidor NestJS.

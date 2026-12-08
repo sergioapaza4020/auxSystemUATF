@@ -51,6 +51,10 @@ interface EnrollmentStudentsCardProps {
   onSelectStudent: (student: IEnrollmentStudent) => void;
 
   onManageAttendance: () => void;
+  guideAttendance?: boolean;
+  attendanceDisabled?: boolean;
+  canReadAttendanceHistory?: boolean;
+  guideRoster?: boolean;
   onImportStudents?: () => void;
   onManageGrades?: () => void;
 }
@@ -67,6 +71,10 @@ export function EnrollmentStudentsCard({
   loading,
   onSelectStudent,
   onManageAttendance,
+  guideAttendance,
+  attendanceDisabled,
+  canReadAttendanceHistory,
+  guideRoster,
   onImportStudents,
   onManageGrades,
 }: EnrollmentStudentsCardProps) {
@@ -84,6 +92,7 @@ export function EnrollmentStudentsCard({
   );
 
   const details = summary?.scheme?.details ?? [];
+  const rosterTarget = guideRoster && !summaryError ? 'assistant-course-students' : undefined;
   const [search, setSearch] = useState('');
 
   const filteredStudents = useMemo(() => {
@@ -183,23 +192,39 @@ export function EnrollmentStudentsCard({
           </Stack>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            {onManageGrades && (
-              <Button variant='outlined' onClick={onManageGrades} startIcon={<i className='ri-table-line' />}>
-                Gestionar calificaciones
-              </Button>
-            )}
             {onImportStudents && (
               <Button variant='outlined' onClick={onImportStudents} startIcon={<i className='ri-upload-line' />}>
                 Importar estudiantes
               </Button>
             )}
+            {onManageGrades && (
+              <Button
+                data-tour='assistant-course-grades'
+                variant='outlined'
+                onClick={onManageGrades}
+                startIcon={<i className='ri-table-line' />}
+              >
+                Gestionar calificaciones
+              </Button>
+            )}
             <Button
               variant='contained'
+              data-tour={guideAttendance && !attendanceDisabled ? 'assistant-course-attendance' : undefined}
+              disabled={attendanceDisabled}
+              aria-describedby={attendanceDisabled ? 'attendance-disabled-reason' : undefined}
               onClick={onManageAttendance}
               startIcon={<i className='ri-calendar-check-line' />}
             >
               Tomar asistencia
             </Button>
+            {attendanceDisabled && (
+              <Stack spacing={0.5}>
+                <Typography id='attendance-disabled-reason' variant='body2' color='text.secondary'>
+                  Control de asistencia no habilitado para esta materia.
+                </Typography>
+                {canReadAttendanceHistory && <Button onClick={onManageAttendance}>Ver historial de asistencia</Button>}
+              </Stack>
+            )}
           </Stack>
         </Stack>
 
@@ -266,6 +291,7 @@ export function EnrollmentStudentsCard({
           </Stack>
         ) : summaryError && filteredStudents.length === 0 ? null : filteredStudents.length === 0 ? (
           <Box
+            data-tour={rosterTarget}
             sx={{
               py: 7,
               px: 3,
@@ -291,7 +317,7 @@ export function EnrollmentStudentsCard({
           </Box>
         ) : (
           <>
-            <DataTableContainer sx={{ overflowX: 'auto' }}>
+            <DataTableContainer data-tour={rosterTarget} sx={{ overflowX: 'auto' }}>
               <Table
                 size='small'
                 sx={{

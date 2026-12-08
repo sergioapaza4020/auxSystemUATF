@@ -1,0 +1,12 @@
+{
+  "views": [
+    {
+      "view": "config",
+      "width": 683,
+      "scrollWidth": 683,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 2
+    }
+  ],
+  "writes": []
+}

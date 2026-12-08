@@ -89,11 +89,24 @@ export function GradePlanTable(props: GradePlanTableProps) {
 
   return (
     <DataTableContainer sx={{ overflowX: 'auto', maxHeight: '65vh' }}>
-      <Table stickyHeader size='small' aria-label='Planilla de calificaciones' sx={{ minWidth: 800 }}>
+      <Table
+        stickyHeader
+        size='small'
+        aria-label='Planilla de calificaciones'
+        sx={{
+          minWidth: 800,
+          '&:has([data-tour="assistant-grades-input"].driver-active-element) [data-grade-student-column]': {
+            position: 'static',
+          },
+        }}
+      >
         <TableHead>
           <TableRow>
             <TableCell sx={{ width: 44 }}>#</TableCell>
-            <TableCell sx={{ position: 'sticky', left: 0, zIndex: 4, minWidth: 240, bgcolor: 'background.paper' }}>
+            <TableCell
+              data-grade-student-column
+              sx={{ position: 'sticky', left: 0, zIndex: 4, minWidth: 240, bgcolor: 'background.paper' }}
+            >
               Estudiante
             </TableCell>
             <TableCell sx={{ minWidth: 100 }}>CI</TableCell>
@@ -114,6 +127,8 @@ export function GradePlanTable(props: GradePlanTableProps) {
                   <Stack spacing={0.3} alignItems='center'>
                     <Typography variant='body2' fontWeight={600}>
                       {activity.name}
+                      {activity.countsTowardGrade === false && <br />}
+                      {activity.countsTowardGrade === false && 'No cuenta para el promedio'}
                     </Typography>
                     <Typography variant='caption' color='text.secondary'>
                       <i className='ri-calendar-line' /> {formatGradeDeadline(activity.dueDate)}
@@ -150,7 +165,10 @@ export function GradePlanTable(props: GradePlanTableProps) {
                     {firstRow + index + 1}
                   </Typography>
                 </TableCell>
-                <TableCell sx={{ position: 'sticky', left: 0, zIndex: 2, bgcolor: 'background.paper', minWidth: 240 }}>
+                <TableCell
+                  data-grade-student-column
+                  sx={{ position: 'sticky', left: 0, zIndex: 2, bgcolor: 'background.paper', minWidth: 240 }}
+                >
                   <Tooltip title={`${fullName} · CI: ${student.ci ?? '--'} · RU: ${student.ru ?? '--'}`}>
                     <Stack direction='row' spacing={1.5} alignItems='center'>
                       <Avatar
@@ -189,6 +207,7 @@ export function GradePlanTable(props: GradePlanTableProps) {
                   return (
                     <TableCell key={activity.idActivity} align='center' sx={{ py: 1 }}>
                       <TextField
+                        data-tour={!disabled ? 'assistant-grades-input' : undefined}
                         size='small'
                         value={value}
                         placeholder='--'

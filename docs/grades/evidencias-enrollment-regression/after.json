@@ -1,0 +1,38 @@
+[
+  {
+    "role": "STUDENT",
+    "method": "GET",
+    "url": "/api/enrollments/my-enrollments/3",
+    "status": 200,
+    "body": {
+      "status": true,
+      "data": {
+        "idEnrollment": 3,
+        "role": "STUDENT",
+        "course": "Diseño y programación gráfica",
+        "scheme": "Evaluación teórica - experimental 001"
+      }
+    },
+    "browserErrors": [],
+    "foreignEnrollmentStatus": 404,
+    "directUrlStatus": 200
+  },
+  {
+    "role": "ASSISTANT",
+    "method": "GET",
+    "url": "/api/enrollments/my-enrollments/1",
+    "status": 200,
+    "body": {
+      "status": true,
+      "data": {
+        "idEnrollment": 1,
+        "role": "ASSISTANT",
+        "course": "Diseño y programación gráfica",
+        "scheme": "Evaluación teórica - experimental 001"
+      }
+    },
+    "browserErrors": [],
+    "foreignEnrollmentStatus": 404,
+    "directUrlStatus": 200
+  }
+]

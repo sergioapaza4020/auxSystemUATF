@@ -6,15 +6,17 @@ import GlobalStyles from '@mui/material/GlobalStyles';
 import { driver } from 'driver.js';
 import 'driver.js/dist/driver.css';
 
+import { protectTourScreen } from './protect-tour-screen';
 import { getTourSteps } from './tour-registry';
 import type { TourId } from './tour-registry';
 
 export type TourRunProps = {
   id: TourId;
   onFinish: (completed: boolean) => void;
+  screen?: HTMLElement | null;
 };
 
-export function TourRun({ id, onFinish }: TourRunProps) {
+export function TourRun({ id, onFinish, screen }: TourRunProps) {
   useEffect(() => {
     const steps = getTourSteps(id);
 
@@ -25,6 +27,18 @@ export function TourRun({ id, onFinish }: TourRunProps) {
     }
 
     let interrupted = false;
+
+    const protectedScreen =
+      id === 'assistant-course-configuration' || id === 'admin-roles-permissions'
+        ? (screen?.closest<HTMLElement>('[role="dialog"]') ?? screen)
+        : id === 'assistant-grades' ||
+            id === 'assistant-attendance' ||
+            id === 'assistant-reports' ||
+            id === 'admin-bulk-import'
+          ? screen
+          : undefined;
+
+    const protection = protectedScreen ? protectTourScreen(protectedScreen) : undefined;
 
     const instance = driver({
       steps,
@@ -70,6 +84,7 @@ export function TourRun({ id, onFinish }: TourRunProps) {
         else active.destroy();
       },
       onDestroyed: (_, __, { reason }) => {
+        protection?.abort();
         if (!interrupted) onFinish(reason === 'done');
       },
     });
@@ -78,9 +93,10 @@ export function TourRun({ id, onFinish }: TourRunProps) {
 
     return () => {
       interrupted = true;
+      protection?.abort();
       instance.destroy();
     };
-  }, [id, onFinish]);
+  }, [id, onFinish, screen]);
 
   return (
     <GlobalStyles
@@ -115,13 +131,18 @@ export function TourRun({ id, onFinish }: TourRunProps) {
             '& .driver-popover-footer': { flexWrap: 'wrap', gap: theme.spacing(1) },
             '& .driver-popover-progress-text': { ...theme.typography.caption, color: palette.text.secondary },
             '& .driver-popover-navigation-btns': { display: 'flex', flexWrap: 'wrap', gap: theme.spacing(0.5) },
-            '& .driver-popover-navigation-btns button': { marginInlineStart: 0 },
+            '& .driver-popover-navigation-btns button': { marginInlineStart: 0, position: 'relative' },
             '& .driver-popover-footer-btn, & .driver-popover-close-btn': {
               ...theme.typography.button,
               boxSizing: 'border-box',
               borderRadius: theme.shape.borderRadius,
-              padding: theme.spacing(0.5, 1),
-              minHeight: 44,
+              fontSize: theme.typography.pxToRem(13),
+              padding: theme.spacing(0.5, 1.25),
+              minHeight: 32,
+              minWidth: 44,
+              '@media (pointer: coarse)': {
+                '&::before': { content: '""', position: 'absolute', inset: '-6px 0' },
+              },
               color: palette.text.primary,
               backgroundColor: 'transparent',
               borderColor: 'transparent',

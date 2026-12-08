@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SetStateAction } from 'react';
 
 import { isAxiosError } from 'axios';
@@ -68,6 +68,14 @@ export function useReportDraft(initial: ReportWorkspace) {
   const [error, setError] = useState('');
   const [refreshError, setRefreshError] = useState(false);
   const [externalDirty, setExternalDirty] = useState(false);
+  const [autosavePaused, setAutosavePaused] = useState(false);
+  const autosaveTimer = useRef<number>();
+
+  const pauseAutosave = useCallback((paused: boolean) => {
+    if (paused) window.clearTimeout(autosaveTimer.current);
+    setAutosavePaused(paused);
+  }, []);
+
   const changes = reportChanges(baseline.current, data);
   const dirty = !!(Object.keys(changes.fields).length || changes.classes.length);
   const { enrollmentId, contextKey } = workspace.academic.context;
@@ -201,8 +209,10 @@ export function useReportDraft(initial: ReportWorkspace) {
   }
 
   useEffect(() => {
-    if (!dirty || status === 'saving' || status === 'conflict' || status === 'error') return;
+    if (autosavePaused || !dirty || status === 'saving' || status === 'conflict' || status === 'error') return;
     const timer = window.setTimeout(() => void save(), 1000);
+
+    autosaveTimer.current = timer;
 
     return () => window.clearTimeout(timer);
   });
@@ -255,5 +265,6 @@ export function useReportDraft(initial: ReportWorkspace) {
     refresh,
     confirmSaved,
     setExternalDirty,
+    pauseAutosave,
   };
 }

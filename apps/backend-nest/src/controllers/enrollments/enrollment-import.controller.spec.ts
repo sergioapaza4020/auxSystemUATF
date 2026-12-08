@@ -19,7 +19,10 @@ describe('Enrollment import authorization and target', () => {
           EnrollmentImportController.prototype[method],
         );
       expect(() => guard.canActivate(context(['ADMIN'], []))).toThrow(ForbiddenException);
-      expect(guard.canActivate(context(['ADMIN'], ['enrollment.create']))).toBe(true);
+      expect(() => guard.canActivate(context(['ADMIN'], ['enrollment.create']))).toThrow(
+        ForbiddenException,
+      );
+      expect(guard.canActivate(context(['IMPORT_OPERATOR'], ['enrollment.create']))).toBe(true);
       expect(guard.canActivate(context(['SUPERADMIN'], []))).toBe(true);
     },
   );

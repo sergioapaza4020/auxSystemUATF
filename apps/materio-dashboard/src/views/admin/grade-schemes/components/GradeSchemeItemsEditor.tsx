@@ -15,6 +15,7 @@ interface GradeSchemeItemsEditorProps<T extends IGradeSchemeDetailBase> {
   details: T[];
 
   loading: boolean;
+  tourTarget?: string;
 
   totalPercentage: number;
 
@@ -22,7 +23,7 @@ interface GradeSchemeItemsEditorProps<T extends IGradeSchemeDetailBase> {
 
   onPercentageChange(idGradeItem: number, percentage: number): void;
   onPermissionWeightChange?(idGradeItem: number, permissionWeight: number): void;
-  getGradeItemLabel?(name: string): string | undefined;
+  getGradeItemLabel?(name: string, item: IGradeItem): string | undefined;
 }
 
 export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: GradeSchemeItemsEditorProps<T>) {
@@ -30,6 +31,7 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
     gradeItems,
     details,
     loading,
+    tourTarget,
     totalPercentage,
     onGradeItemChange,
     onPercentageChange,
@@ -53,6 +55,7 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
     <Box>
       {/* Cabecera */}
       <Stack
+        data-tour={tourTarget}
         direction={{
           xs: 'column',
           sm: 'row',
@@ -124,7 +127,7 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
         }}
       >
         {gradeItems.map((gradeItem: IGradeItem, index) => {
-          const label = getGradeItemLabel?.(gradeItem.name) ?? gradeItem.name;
+          const label = getGradeItemLabel?.(gradeItem.name, gradeItem) ?? gradeItem.name;
           const detail = getDetail(gradeItem.idGradeItem, details);
 
           const percentage = detail?.percentage ?? 0;
@@ -204,9 +207,7 @@ export function GradeSchemeItemsEditor<T extends IGradeSchemeDetailBase>(props: 
                   sx={{
                     fontWeight: detail ? 600 : 400,
 
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {label}

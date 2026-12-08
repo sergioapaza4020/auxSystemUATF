@@ -30,6 +30,7 @@ import {
 } from '@/api/careers.service';
 import { useAuth } from '@/hooks/useAuth';
 import { useCareerStudentImportContext } from '@/hooks/careers/useCareerStudentImportContext';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { hasPermission } from '@/utils/hasPermission';
 import { formatImportFileSize, validateImportFile } from '@/utils/importFile';
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
@@ -165,14 +166,15 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
     <Stack spacing={3}>
       <Box>{back}</Box>
       <Box>
-        <Typography variant='h4' component='h1'>
+        <Typography variant='h4' component='h1' data-tour='admin-import-heading'>
           Importar estudiantes
         </Typography>
         <Typography color='text.secondary'>
           Asigna múltiples estudiantes a esta carrera mediante un archivo Excel.
         </Typography>
       </Box>
-      <Stepper activeStep={step} alternativeLabel>
+      {!busy && !confirm && <TourLauncher id='admin-bulk-import' />}
+      <Stepper data-tour='admin-import-stages' activeStep={step} alternativeLabel>
         {['Configuración', 'Revisión', 'Resultado'].map((label) => (
           <Step key={label}>
             <StepLabel>{label}</StepLabel>
@@ -181,7 +183,9 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
       </Stepper>
       <Paper variant='outlined' sx={{ p: { xs: 3, md: 5 }, borderRadius: 2 }}>
         <Stack spacing={3}>
-          <Typography variant='h6'>{step === 1 ? 'Resumen de la importación' : 'Carrera destino'}</Typography>
+          <Typography variant='h6' data-tour={step === 0 ? 'admin-import-operation' : undefined}>
+            {step === 1 ? 'Resumen de la importación' : 'Carrera destino'}
+          </Typography>
           <Destination career={career} />
           {step === 1 && preview && file && (
             <>
@@ -226,7 +230,7 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
           )}
           {step === 0 && (
             <>
-              <Alert severity='info'>
+              <Alert severity='info' data-tour='admin-import-instructions'>
                 Los estudiantes deben existir previamente en el sistema. La plantilla utiliza únicamente el RU para
                 identificarlos. Solo se asignan estudiantes sin carrera. No se cambian carreras existentes.
               </Alert>
@@ -235,6 +239,7 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
                   variant='outlined'
                   disabled={busy}
                   onClick={download}
+                  data-tour='admin-import-template'
                   startIcon={<i className='ri-download-line' />}
                 >
                   Descargar plantilla
@@ -243,7 +248,7 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
               <Paper variant='outlined' sx={{ p: 3, borderStyle: 'dashed' }}>
                 <Stack spacing={2} alignItems='flex-start'>
                   <Typography>Archivo Excel (.xlsx), máximo 5 MB</Typography>
-                  <Button component='label' variant='outlined' disabled={busy}>
+                  <Button component='label' data-tour='admin-import-file' variant='outlined' disabled={busy}>
                     {file ? 'Cambiar archivo' : 'Seleccionar archivo'}
                     <input
                       type='file'
@@ -271,7 +276,7 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
                 </Stack>
               </Paper>
               <Box sx={{ textAlign: 'right' }}>
-                <Button variant='contained' disabled={!file || busy} onClick={review}>
+                <Button variant='contained' disabled={!file || busy} data-tour='admin-import-validate' onClick={review}>
                   Revisar archivo
                 </Button>
               </Box>
@@ -279,7 +284,10 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
           )}
           {step === 1 && preview && (
             <>
-              <Alert severity={preview.invalid > 0 ? 'warning' : 'success'}>
+              <Alert
+                data-tour={preview.invalid > 0 ? 'admin-import-issues' : 'admin-import-review'}
+                severity={preview.invalid > 0 ? 'warning' : 'success'}
+              >
                 {preview.invalid > 0
                   ? `Se encontraron ${preview.invalid} filas con errores. Corrige el archivo y vuelve a revisarlo. No se asignará ningún estudiante mientras existan errores.`
                   : 'El archivo no contiene filas inválidas y está listo para asignar.'}
@@ -295,7 +303,12 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
                 <Button variant='outlined' disabled={busy} onClick={reset}>
                   Elegir otro archivo
                 </Button>
-                <Button variant='contained' disabled={busy || !canImport} onClick={() => setConfirm(true)}>
+                <Button
+                  variant='contained'
+                  disabled={busy || !canImport}
+                  data-tour={canImport ? 'admin-import-confirm' : undefined}
+                  onClick={() => setConfirm(true)}
+                >
                   Asignar {preview.valid} estudiantes
                 </Button>
               </Stack>
@@ -306,7 +319,7 @@ export function CareerStudentImportPage({ careerId }: { careerId: number }) {
               <Box sx={{ color: 'success.main', fontSize: 48 }} aria-hidden='true'>
                 ✓
               </Box>
-              <Typography variant='h5' component='h2'>
+              <Typography variant='h5' component='h2' data-tour='admin-import-result'>
                 Asignación completada
               </Typography>
               <Typography>{result.imported} estudiantes fueron asignados correctamente.</Typography>

@@ -1,0 +1,136 @@
+{
+  "views": [
+    {
+      "view": "config",
+      "dark": false,
+      "scale": 1,
+      "item": {
+        "width": 1366,
+        "pageWidth": 1366,
+        "dialogs": [
+          {
+            "name": ":r1:",
+            "width": 900,
+            "scrollWidth": 900
+          }
+        ],
+        "controls": [],
+        "tourSteps": 6
+      }
+    },
+    {
+      "view": "config",
+      "dark": true,
+      "scale": 1,
+      "item": {
+        "width": 768,
+        "pageWidth": 768,
+        "dialogs": [
+          {
+            "name": ":r1:",
+            "width": 704,
+            "scrollWidth": 704
+          }
+        ],
+        "controls": []
+      }
+    },
+    {
+      "view": "config",
+      "dark": false,
+      "scale": 1,
+      "item": {
+        "width": 375,
+        "pageWidth": 375,
+        "dialogs": [
+          {
+            "name": ":r1:",
+            "width": 311,
+            "scrollWidth": 311
+          }
+        ],
+        "controls": []
+      }
+    },
+    {
+      "view": "config",
+      "dark": false,
+      "scale": 2,
+      "item": {
+        "width": 683,
+        "pageWidth": 683,
+        "dialogs": [
+          {
+            "name": ":r1:",
+            "width": 619,
+            "scrollWidth": 619
+          }
+        ],
+        "controls": []
+      }
+    },
+    {
+      "view": "activity",
+      "dark": true,
+      "scale": 1,
+      "item": {
+        "width": 375,
+        "pageWidth": 375,
+        "dialogs": [
+          {
+            "name": ":r1:",
+            "width": 311,
+            "scrollWidth": 311
+          }
+        ],
+        "controls": [
+          {
+            "label": "Participa en el promedio",
+            "disabled": true,
+            "description": ":r2:"
+          },
+          {
+            "label": "Incluir en informes",
+            "disabled": false,
+            "description": ":r3:"
+          }
+        ]
+      }
+    },
+    {
+      "view": "student",
+      "dark": true,
+      "scale": 1,
+      "item": {
+        "width": 375,
+        "pageWidth": 360,
+        "dialogs": [],
+        "controls": []
+      }
+    },
+    {
+      "view": "student",
+      "dark": false,
+      "scale": 1,
+      "item": {
+        "width": 1366,
+        "pageWidth": 1351,
+        "dialogs": [],
+        "controls": []
+      }
+    },
+    {
+      "view": "grades",
+      "dark": false,
+      "scale": 1,
+      "item": {
+        "width": 1366,
+        "pageWidth": 1366,
+        "dialogs": [],
+        "controls": [],
+        "tourSteps": 6
+      }
+    }
+  ],
+  "writes": []
+}

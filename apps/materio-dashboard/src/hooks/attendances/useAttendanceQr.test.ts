@@ -73,6 +73,19 @@ function setup(state: AttendanceSessionState = 'OPEN') {
 }
 
 describe('Auxiliary QR requests, rotation and privacy', () => {
+  it('keeps a missing-key service outage visible and allows explicit retry without treating the session as closed', async () => {
+    get.mockRejectedValueOnce({ isAxiosError: true, response: { status: 503, data: { code: 'QR_NOT_AVAILABLE' } } });
+    const h = setup();
+
+    await flush();
+    expect(h.render().code).toBeNull();
+    expect(h.render().error).toContain('configuración del servidor');
+    expect(h.terminal).not.toHaveBeenCalled();
+    get.mockResolvedValue(code());
+    h.render().retry();
+    await flush();
+    expect(h.render().code?.token).toBe(code().token);
+  });
   it.each(['DRAFT', 'SCHEDULED', 'CLOSED', 'CANCELLED'] as const)('does not obtain a code for %s', (state) => {
     const h = setup(state);
 

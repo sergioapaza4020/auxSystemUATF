@@ -30,6 +30,9 @@ export class Career extends BaseEntity {
   @OneToMany(() => User, (user) => user.careers, { nullable: true })
   members: User[];
 
+  @OneToMany(() => User, (user) => user.adminCareer)
+  administrators: User[];
+
   @ManyToMany(() => Course, (course) => course.career)
   @JoinTable({ name: 'career_courses' })
   courses: Course[];

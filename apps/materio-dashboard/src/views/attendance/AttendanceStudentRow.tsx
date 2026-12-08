@@ -160,6 +160,7 @@ export function AttendanceStudentRow({
                 label={record ? 'Corregir contingencia' : 'Registrar contingencia'}
                 disabled={disabled}
                 onClick={onContingency}
+                data-tour={!disabled ? 'assistant-attendance-manual' : undefined}
               />
             )}
           </Stack>
@@ -175,6 +176,7 @@ export function AttendanceStudentRow({
                 exclusive
                 disabled={disabled}
                 aria-label={`Asistencia de ${studentName}`}
+                data-tour={!disabled ? 'assistant-attendance-manual' : undefined}
                 size='small'
                 value={pending ? null : status}
                 onChange={(_, value: AttendanceStatus | null) => {

@@ -43,7 +43,9 @@ export function ActivitiesGradeSection({
     .map((activity) => grades.find((grade) => grade.activity?.idActivity === activity.idActivity))
     .filter((grade): grade is IGrade => grade !== undefined);
 
-  const average = activeActivities.length ? calculateActivitiesAverage(activities, grades) : null;
+  const average = activeActivities.some((activity) => activity.countsTowardGrade !== false)
+    ? calculateActivitiesAverage(activities, grades)
+    : null;
 
   const contribution = average !== null ? weightedScore(average, percentage, schemeMultiplier) : null;
 

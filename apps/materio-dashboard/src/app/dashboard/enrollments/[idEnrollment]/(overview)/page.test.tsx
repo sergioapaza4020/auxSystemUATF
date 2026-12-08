@@ -110,12 +110,14 @@ describe('grades on the subject overview', () => {
     expect(vi.mocked(getGradesByEnrollment).mock.calls[0][1]?.aborted).toBe(true);
   });
 
-  it('skips a student enrollment without a scheme or grade permission', () => {
+  it('loads auxiliary grades without a general scheme and still requires the grade permission', () => {
     fixture.enrollment = subject(UserRole.STUDENT, false);
     fixture.loading = false;
     const detail = mountDetail();
 
-    expect(detail.render().props.loadingGrades).toBe(false);
+    expect(detail.render().props.loadingGrades).toBe(true);
+    expect(getGradesByEnrollment).toHaveBeenCalledExactlyOnceWith(7, expect.any(AbortSignal));
+    vi.mocked(getGradesByEnrollment).mockClear();
     fixture.user!.permissions = ['enrollment.get-my-enrollment'];
     fixture.enrollment = subject(UserRole.STUDENT);
 

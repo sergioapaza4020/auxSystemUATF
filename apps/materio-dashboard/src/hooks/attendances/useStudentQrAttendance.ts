@@ -199,7 +199,11 @@ export function useStudentQrAttendance() {
     return () => {
       alive.current = false;
       clearCombined();
-      token.current = null;
+
+      // React Strict Mode replays effects on mount after the QR fragment was already consumed.
+      queueMicrotask(() => {
+        if (!alive.current) token.current = null;
+      });
       pendingRequests.forEach((request) => request.abort());
       pendingRequests.clear();
       operation.current = null;

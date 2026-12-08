@@ -125,6 +125,40 @@ describe('report draft saving', () => {
     vi.unstubAllGlobals();
   });
 
+  it('cancels a pending autosave during the guide and retains the draft version until it resumes', async () => {
+    const hook = hookHarness(() => useReportDraft({ ...initial, draft: saved }));
+    const pending = { fields: { teacherName: 'Docente editado' }, classes: {} };
+    const updated: ReportDraft = { ...saved, version: 2, data: pending };
+
+    vi.mocked(saveReportDraft).mockResolvedValue(updated);
+    vi.mocked(getReportWorkspace).mockResolvedValue({ ...initial, draft: updated });
+
+    hook.render().setData(pending);
+    const edited = hook.render();
+
+    await vi.advanceTimersByTimeAsync(900);
+    edited.pauseAutosave(true);
+
+    // Cancel the already scheduled timer even before the state update commits.
+    await vi.advanceTimersByTimeAsync(200);
+    hook.render();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saveReportDraft).not.toHaveBeenCalled();
+    expect(hook.render()).toMatchObject({ dirty: true, draft: saved, data: pending });
+
+    hook.render().pauseAutosave(false);
+    hook.render();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saveReportDraft).toHaveBeenCalledExactlyOnceWith(1, {
+      contextKey: initial.academic.context.contextKey,
+      version: 1,
+      fields: { teacherName: 'Docente editado' },
+      classes: [],
+    });
+    expect(hook.render()).toMatchObject({ dirty: false, draft: updated, data: pending });
+    hook.unmount();
+  });
+
   it('blocks further saves and downloads if the review GET rejects the confirmed context', async () => {
     const next = { ...saved, version: 2, data: { fields: { planningNotes: 'Actualizado' }, classes: {} } };
 

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 
-import { Box, Button, Table, TableBody, TextField, MenuItem, InputAdornment } from '@mui/material';
+import { Box, Button, Table, TableBody, TextField, MenuItem, InputAdornment, Alert, Typography } from '@mui/material';
 
 import AddIcon from '@mui/icons-material/Add';
 
@@ -21,6 +21,9 @@ import { roleHeadCellsData } from './data/head-cells.data';
 
 import { LoadingTable } from '@/components/skeletons/table/LoadingTable';
 
+import { TourLauncher } from '@/components/tours/TourLauncher';
+import { useAuth } from '@/hooks/useAuth';
+import { hasPermission } from '@/utils/hasPermission';
 import { useDialog } from '@/hooks/useDialog';
 import { useDataTable } from '@/hooks/table';
 
@@ -32,8 +35,11 @@ import { RoleEditDialog } from './components/RoleEditDialog';
 
 export const RolesTable = () => {
   const dialog = useDialog();
+  const { user } = useAuth();
+  const canCreate = hasPermission(user, 'role.create');
+  const canUpdate = hasPermission(user, 'role.update');
 
-  const { roles, loading, load: loadRoles } = useRoles();
+  const { roles, loading, error, load: loadRoles } = useRoles();
 
   const { permissions, loading: loadingPermissions } = usePermissions();
 
@@ -73,6 +79,14 @@ export const RolesTable = () => {
 
   if (loading) {
     return <LoadingTable />;
+  }
+
+  if (error && !roles.length) {
+    return (
+      <Alert severity='error' action={<Button onClick={() => void loadRoles().catch(() => {})}>Reintentar</Button>}>
+        No se pudieron cargar los roles.
+      </Alert>
+    );
   }
 
   const handleOpenCreate = () => {
@@ -169,11 +183,21 @@ export const RolesTable = () => {
         gap: 5,
       }}
     >
-      <Button variant='contained' sx={{ alignSelf: 'flex-end' }} startIcon={<AddIcon />} onClick={handleOpenCreate}>
+      <Typography variant='h4' component='h1' data-tour={openDialog ? undefined : 'admin-roles-heading'}>
+        Roles y permisos
+      </Typography>
+      {!error && !openDialog && !loadingMutation && <TourLauncher id='admin-roles-permissions' />}
+      <Button
+        data-tour={canCreate ? 'admin-roles-manage' : undefined}
+        variant='contained'
+        sx={{ alignSelf: 'flex-end' }}
+        startIcon={<AddIcon />}
+        onClick={handleOpenCreate}
+      >
         Registrar rol
       </Button>
 
-      <DataTableSurface sx={{ width: '100%', mb: 2 }}>
+      <DataTableSurface data-tour='admin-roles-table' sx={{ width: '100%', mb: 2 }}>
         <TableToolbar
           onRefresh={() => {
             void loadRoles().catch(() => dialog.error('No se pudieron actualizar los roles.'));
@@ -182,6 +206,7 @@ export const RolesTable = () => {
         >
           <TextField
             size='small'
+            data-tour='admin-roles-search'
             label='Buscar rol'
             placeholder='Buscar rol...'
             value={search}
@@ -227,6 +252,7 @@ export const RolesTable = () => {
                 <RoleRow
                   key={role.idRole}
                   role={role}
+                  guideEdit={canUpdate && role.isActive}
                   loadingEdit={loadingMutation}
                   disableEdit={!role.isActive}
                   onEdit={handleOpenEdit}
@@ -258,6 +284,8 @@ export const RolesTable = () => {
               }
             : undefined
         }
+        guide={editingRole ? canUpdate : canCreate}
+        guidePermissions={hasPermission(user, 'permission.get-all')}
         permissions={permissions}
         loadingPermissions={loadingPermissions}
         loading={loadingMutation}

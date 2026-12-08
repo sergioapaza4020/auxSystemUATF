@@ -79,6 +79,7 @@ describe('Local SVG presentation and fullscreen fallback', () => {
   });
   it('disables the emission hook without a trusted public origin', () => {
     vi.stubEnv('NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', '');
     setup().render();
     expect(mock.hook).toHaveBeenCalledWith(session, false, expect.any(Function));
   });

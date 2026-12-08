@@ -1,0 +1,22 @@
+{
+  "views": [
+    {
+      "view": "config",
+      "dark": false,
+      "scale": 1,
+      "item": {
+        "width": 375,
+        "pageWidth": 375,
+        "dialogs": [
+          {
+            "name": ":r1:",
+            "width": 311,
+            "scrollWidth": 311
+          }
+        ],
+        "controls": []
+      }
+    }
+  ],
+  "writes": []
+}

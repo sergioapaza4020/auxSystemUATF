@@ -114,7 +114,9 @@ export function prepareReportDocuments(
         practiceActivities !== null,
         'unavailable',
       ),
-      check('Nota ponderada de prácticas', practiceScoresComplete, 'unavailable'),
+      practiceCriterion?.percentage === 0
+        ? check('Nota ponderada de prácticas (sin aporte al promedio)', false, 'optional')
+        : check('Nota ponderada de prácticas', practiceScoresComplete, 'unavailable'),
       check('Nota final de auxiliatura', finalScoresComplete, 'unavailable'),
       check(
         'Promedio institucional de asistencia',

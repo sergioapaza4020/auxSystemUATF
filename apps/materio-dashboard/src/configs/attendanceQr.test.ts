@@ -1,8 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { attendanceQrOrigin, attendanceQrUrl } from './attendanceQr';
 
 describe('Trusted mobile QR destination', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('uses the explicit application origin only when the dedicated setting is absent', () => {
+    vi.stubEnv('NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://academico.uatf.test');
+    expect(attendanceQrOrigin()).toBe('https://academico.uatf.test');
+    vi.stubEnv('NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN', 'http://localhost');
+    expect(attendanceQrOrigin()).toBeNull();
+    vi.stubEnv('NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', '');
+    expect(attendanceQrOrigin()).toBeNull();
+  });
   it.each([
     '',
     'http://uatf.test',

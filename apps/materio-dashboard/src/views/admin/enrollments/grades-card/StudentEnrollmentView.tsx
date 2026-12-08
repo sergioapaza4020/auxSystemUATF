@@ -3,13 +3,14 @@
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { Alert, Box, Stack } from '@mui/material';
+import { Alert, Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 
 import { TourLauncher } from '@/components/tours/TourLauncher';
 import SectionNavigation from '@/components/SectionNavigation';
 import type { IEnrollment } from '@/interfaces/enrollments/enrollment.interface';
 import type { IGrade } from '@/interfaces/grades/grade.interface';
 import { EnrollmentHeader } from '../EnrollmentHeader';
+import { StudentGradeCell } from '../StudentGradeCell';
 import { GradeSchemeCard } from '../GradeSchemeCard';
 import { StudentGradesView } from './StudentGradesView';
 import { StudentAttendanceCheckIn } from '@/views/attendance/StudentAttendanceCheckIn';
@@ -50,6 +51,33 @@ export function StudentEnrollmentView({
   tourBlocked?: boolean;
 }) {
   const scheme = enrollment.course.gradeScheme;
+
+  const additionalGrades = grades.filter(
+    (grade) => grade.gradeSchemeDetail.gradeScheme.idGradeScheme !== scheme?.idGradeScheme,
+  );
+
+  const additionalGradesSection = !loading && !gradesFeedback && additionalGrades.length > 0 && (
+    <Card component='section' aria-label='Calificaciones de auxiliatura'>
+      <CardContent>
+        <Stack spacing={2}>
+          <Typography variant='h6'>Calificaciones de auxiliatura</Typography>
+          {additionalGrades.map(({ idGrade, activity, score, gradeSchemeDetail }) => (
+            <Stack key={idGrade} direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent='space-between'>
+              <Box>
+                <Typography>{activity?.name ?? gradeSchemeDetail.gradeItem.name}</Typography>
+                <Typography variant='body2' color='text.secondary'>
+                  {gradeSchemeDetail.gradeScheme.name} · {gradeSchemeDetail.gradeItem.name}
+                </Typography>
+                {activity?.countsTowardGrade === false && <Chip size='small' label='No cuenta para el promedio' />}
+              </Box>
+              <StudentGradeCell score={Number(score)} maximum={100} total />
+            </Stack>
+          ))}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+
   const [attendanceRevision, setAttendanceRevision] = useState(0);
   const refreshAttendance = useCallback(() => setAttendanceRevision((value) => value + 1), []);
 
@@ -84,6 +112,7 @@ export function StudentEnrollmentView({
           schemeOverview={schemeOverview}
           sectionIds={sectionIds}
           gradesFeedback={gradesFeedback}
+          additionalGrades={additionalGradesSection}
         />
       ) : (
         <>
@@ -94,9 +123,8 @@ export function StudentEnrollmentView({
             </Alert>
           </Box>
           <Box component='section' id={sectionIds.grades} aria-label='Mis calificaciones' tabIndex={-1}>
-            {gradesFeedback ?? (
-              <Alert severity='info'>Esta materia todavía no tiene un esquema para mostrar tus calificaciones.</Alert>
-            )}
+            {gradesFeedback ??
+              (additionalGradesSection || <Alert severity='info'>Aún no hay calificaciones disponibles.</Alert>)}
           </Box>
         </>
       )}

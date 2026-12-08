@@ -112,6 +112,34 @@ function find(
 }
 
 describe('Student grade table', () => {
+  it('disables attendance registration and preserves the authorized history and grades', () => {
+    const { tree, html } = harness({
+      attendanceDisabled: true,
+      canReadAttendanceHistory: true,
+      guideAttendance: true,
+      onManageGrades: vi.fn(),
+    }).render();
+
+    const takeAttendance = find(tree, (node) => node.type === Button && node.props.children === 'Tomar asistencia');
+
+    expect(takeAttendance[0].props.disabled).toBe(true);
+    expect(takeAttendance[0].props['data-tour']).toBeUndefined();
+    expect(html).toContain('Control de asistencia no habilitado para esta materia.');
+    expect(html).toContain('Ver historial de asistencia');
+    expect(html).toContain('Gestionar calificaciones');
+  });
+  it('marks only the roster results in populated and empty states', () => {
+    for (const rows of [students, []]) {
+      const { tree } = harness({ students: rows, guideRoster: true }).render();
+      const targets = find(tree, (node) => node.props['data-tour'] === 'assistant-course-students');
+
+      expect(targets).toHaveLength(1);
+      expect(find(targets[0], (node) => node.props.children === 'Tomar asistencia')).toHaveLength(0);
+    }
+
+    expect(harness({ guideRoster: true, loading: true }).render().html).not.toContain('assistant-course-students');
+  });
+
   it('generates columns from the scheme and preserves identity and actions', () => {
     const { html } = harness().render();
 

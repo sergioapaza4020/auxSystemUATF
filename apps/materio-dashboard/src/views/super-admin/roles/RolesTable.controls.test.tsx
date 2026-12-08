@@ -33,6 +33,7 @@ vi.mock('@/hooks/roles', () => ({
   useRoleMutations: () => ({ loading: false }),
 }));
 vi.mock('@/hooks/permissions', () => ({ usePermissions: () => ({ permissions: [], loading: false }) }));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/hooks/useDialog', () => ({ useDialog: () => ({ error: mocks.error }) }));
 
 beforeEach(() => {

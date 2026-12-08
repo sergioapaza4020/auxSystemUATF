@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { PERMISSIONS_KEY } from '@core/decorators/permissions/permissions.decorator';
 import { RequestWithUser } from '@common/types/jwt-payload.type';
+import { allowsScopedPermission } from '@common/utils/academic-role-scope';
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -16,13 +17,14 @@ export class PermissionsGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<RequestWithUser>();
     const user = request.user;
 
-    if (user.roles.includes('SUPERADMIN')) return true;
+    if (user?.roles.includes('SUPERADMIN')) return true;
 
     if (!user?.permissions)
       throw new ForbiddenException('No tienes permiso para realizar esta acción.');
 
-    const hasPermission = requiredPermissions.some((permission) =>
-      user.permissions.includes(permission),
+    const hasPermission = requiredPermissions.some(
+      (permission) =>
+        user.permissions.includes(permission) && allowsScopedPermission(user, permission),
     );
     if (!hasPermission)
       throw new ForbiddenException('No tienes permiso para realizar esta acción.');

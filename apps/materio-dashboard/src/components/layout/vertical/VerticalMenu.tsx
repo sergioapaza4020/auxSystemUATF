@@ -51,6 +51,11 @@ const VerticalMenu = ({ scrollMenu }: VerticalMenuProps) => {
   const can = (permission: string) => !loading && hasPermission(user, permission);
   const sectionAccess = getMenuSectionAccess(loading ? null : user);
 
+  const scopedStaff =
+    !!user &&
+    !user.roles.includes('SUPERADMIN') &&
+    ['ADMIN', 'TEACHER', 'DIRECTOR', 'DEAN'].some((role) => user.roles.includes(role));
+
   const visible = {
     audit: !loading && !!user?.roles.includes('SUPERADMIN') && can('audit-log.read'),
     permissions: can('permission.get-all'),
@@ -67,9 +72,12 @@ const VerticalMenu = ({ scrollMenu }: VerticalMenuProps) => {
   };
 
   const showSuperAdministration =
-    sectionAccess.superAdministration && (visible.permissions || visible.sessions || visible.roles || visible.audit);
+    !scopedStaff &&
+    sectionAccess.superAdministration &&
+    (visible.permissions || visible.sessions || visible.roles || visible.audit);
 
   const showAdministration =
+    !scopedStaff &&
     sectionAccess.administration &&
     (visible.users ||
       visible.gradeItems ||
@@ -125,6 +133,12 @@ const VerticalMenu = ({ scrollMenu }: VerticalMenuProps) => {
           </MenuItem>
 
           <MySubjectsMenu />
+
+          {scopedStaff && can('academic-scope.read') && (
+            <MenuItem href='/dashboard/academic-scope' icon={<i className='ri-book-open-line' />}>
+              Consulta académica
+            </MenuItem>
+          )}
 
           {/* SUPER ADMIN */}
           {showSuperAdministration && (

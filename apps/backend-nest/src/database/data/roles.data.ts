@@ -1,6 +1,6 @@
 import { RoleSeed } from '../interfaces/roles.interface';
 
-const adminPermissions: string[] = [
+const previousAdminPermissions: string[] = [
   'user.get-all',
   'user.get-one-by-email',
   'user.get-one-by-username',
@@ -36,6 +36,21 @@ const adminPermissions: string[] = [
   'enrollment.delete',
   'enrollment.reactivate',
 ];
+
+const adminPermissions = [
+  'academic-scope.read',
+  'academic-scope.manage-course',
+  'academic-scope.manage-enrollment',
+  'academic-scope.manage-member',
+  'academic-scope.revoke-session',
+  'course.get-all',
+  'course.get-one-by-id',
+  'course.get-one-by-name',
+];
+
+export const managedRolePermissionRemovals = new Map([
+  ['ADMIN', new Set(previousAdminPermissions.filter((name) => !adminPermissions.includes(name)))],
+]);
 
 const studentPermissions: string[] = [
   'course.get-all',
@@ -97,7 +112,7 @@ const assistantPermissions: string[] = [
   'attendance.delete',
 ];
 
-const teacherPermissions: string[] = [];
+const teacherPermissions: string[] = ['academic-scope.read'];
 
 const directorPermissions: string[] = [...teacherPermissions];
 

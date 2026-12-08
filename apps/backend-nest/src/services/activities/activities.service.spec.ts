@@ -6,6 +6,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Activity } from 'src/entities/activities/activity.entity';
 import { Enrollment } from 'src/entities/enrollments/enrollments.entity';
 import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
+import { CourseRelations } from '@common/enums/courseRelations';
 import { ACTIVITY_ORDER } from '@common/utils/activity-rules';
 import { ActivitiesService } from './activities.service';
 
@@ -42,6 +43,7 @@ describe('Activity name validation', () => {
   async function setup(duplicate = false) {
     const assistantEnrollment = {
       idEnrollment: 12,
+      role: CourseRelations.ASSISTANT,
       isActive: true,
       user: { idUser: 1 },
       course: { idCourse: 5 },

@@ -1,9 +1,10 @@
 import type { AttendanceStatus } from '@/enums/attendanceStatus';
-import type { AttendanceSessionState } from './attendance.interface';
+import type { AttendanceSessionState, AttendanceSessionMode } from './attendance.interface';
 
 // Separate from the owner's contract: no center, radius or other students' data.
 export interface IMyAttendanceSession {
   idAttendanceSession: number;
+  mode?: AttendanceSessionMode;
   date: string;
   startsAt: string;
   endsAt: string;

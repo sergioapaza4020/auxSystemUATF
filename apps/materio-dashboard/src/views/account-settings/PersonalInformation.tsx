@@ -18,11 +18,7 @@ import type { PendingEmailChange, ProfileFields } from '@/interfaces/auth/accoun
 import type { ICurrentUser } from '@/interfaces/auth/current-user.interface';
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
 
-const fields = [
-  { key: 'name', label: 'Nombres', autoComplete: 'given-name' },
-  { key: 'lastname', label: 'Apellidos', autoComplete: 'family-name' },
-  { key: 'email', label: 'Correo electrónico', autoComplete: 'email' },
-] as const;
+const fields = [{ key: 'email', label: 'Correo electrónico', autoComplete: 'email' }] as const;
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();

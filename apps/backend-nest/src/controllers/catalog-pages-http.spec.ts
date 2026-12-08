@@ -19,7 +19,7 @@ import { PermissionsGuard } from '@core/guards/permissions/permissions.guard';
 const meta = { page: 2, limit: 5, total: 31, totalPages: 7 };
 describe('Phase 5 read HTTP contracts', () => {
   let app: INestApplication;
-  const actor = { idUser: 9, roles: ['ADMIN'], permissions: [] as string[] };
+  const actor = { idUser: 9, roles: ['CATALOG_READER'], permissions: [] as string[] };
   const courses = {
     getAll: jest.fn().mockResolvedValue([]),
     getPage: jest.fn().mockResolvedValue({ data: [{ idCourse: 11 }], meta }),
@@ -59,6 +59,7 @@ describe('Phase 5 read HTTP contracts', () => {
   afterAll(async () => app.close());
   beforeEach(() => {
     jest.clearAllMocks();
+    actor.roles = ['CATALOG_READER'];
     actor.permissions = [
       'course.get-all',
       'grade-scheme.get-all',
@@ -99,6 +100,22 @@ describe('Phase 5 read HTTP contracts', () => {
       .get(`/api/${path}?page=1`)
       .expect(403);
   });
+  it('applies the actor to ADMIN course queries and blocks its legacy global catalog reads', async () => {
+    actor.roles = ['ADMIN'];
+    await request(app.getHttpServer() as Server)
+      .get('/api/courses?page=2')
+      .expect(200);
+    expect(courses.getPage).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }), actor);
+    await request(app.getHttpServer() as Server)
+      .get('/api/grade-schemes')
+      .expect(403);
+    await request(app.getHttpServer() as Server)
+      .get('/api/careers')
+      .expect(403);
+    expect(schemes.getAll).not.toHaveBeenCalled();
+    expect(careers.getAll).not.toHaveBeenCalled();
+  });
+
   it('uses only scalar allowlisted global scheme sorting', async () => {
     await request(app.getHttpServer() as Server)
       .get('/api/grade-schemes?sortBy=details')

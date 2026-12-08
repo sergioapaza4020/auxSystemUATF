@@ -91,7 +91,7 @@ export function AttendanceCreateDialog({
             past
               ? 'No puedes crear una sesión de asistencia con una fecha anterior a hoy.'
               : mode !== 'MANUAL'
-                ? 'Fecha inicial del borrador. Al configurar el horario, el inicio definirá la fecha.'
+                ? 'Se usará esta fecha al configurar la hora de inicio.'
                 : undefined
           }
         />

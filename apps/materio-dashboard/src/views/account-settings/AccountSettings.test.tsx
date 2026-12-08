@@ -58,6 +58,8 @@ describe('Configuración de cuenta', () => {
     for (const value of [
       'Mi perfil',
       'Seguridad de la cuenta',
+      'Nombre(s)',
+      'Apellido(s)',
       'Daniela',
       'Mamani',
       'STUDENT',
@@ -73,17 +75,10 @@ describe('Configuración de cuenta', () => {
       expect(markup).toContain(value);
     }
 
-    for (const [field, value] of [
-      ['name', 'Daniela'],
-      ['lastname', 'Mamani'],
-      ['email', 'daniela@test.invalid'],
-    ]) {
-      expect(markup).toContain(`for="profile-${field}"`);
-      expect(markup).toMatch(new RegExp(`<input(?=[^>]*id="profile-${field}")(?=[^>]*value="${value}")[^>]*>`, 'i'));
-    }
-
-    expect(markup.match(/<input\b[^>]*id="profile-/gi)).toHaveLength(3);
-    expect(markup).not.toMatch(/readonly=""|id="profile-(username|ci|ru)"/i);
+    expect(markup).toContain('for="profile-email"');
+    expect(markup).toMatch(/<input(?=[^>]*id="profile-email")(?=[^>]*value="daniela@test\.invalid")[^>]*>/i);
+    expect(markup.match(/<input\b[^>]*id="profile-/gi)).toHaveLength(1);
+    expect(markup).not.toMatch(/id="profile-(name|lastname|username|ci|ru)"/i);
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Guardar cambios<\/button>/);
     expect(markup).toContain('Cancelar');
     expect(markup).toContain('Cambiar foto');
@@ -121,7 +116,7 @@ describe('Configuración de cuenta', () => {
     });
     const markup = renderToStaticMarkup(<AccountSettings />);
 
-    expect(markup.match(/>No registrado</g)).toHaveLength(2);
+    expect(markup.match(/>No registrado</g)).toHaveLength(3);
     expect(markup).toContain('Sin roles asignados');
     expect(markup).not.toMatch(/dmamani|0012345-1A|0006789|No aplica/);
   });

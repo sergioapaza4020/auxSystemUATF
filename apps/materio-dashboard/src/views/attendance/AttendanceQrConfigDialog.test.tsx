@@ -5,6 +5,7 @@ import { Button, Dialog, TextField } from '@mui/material';
 
 import { AttendanceQrConfigDialog } from './AttendanceQrConfigDialog';
 import { AttendanceQrPresentationDialog } from './AttendanceQrPresentationDialog';
+import { AttendanceStartTimeField } from './AttendanceStartTimeField';
 import { elements, hookHarness, deferred } from '@/test-utils/hook-harness';
 import type { IAttendanceSession } from '@/interfaces/attendances/attendance.interface';
 
@@ -116,6 +117,24 @@ describe('QR configuration and authorized lifecycle', () => {
     });
     expect(mocks.activate).not.toHaveBeenCalled();
     expect(mocks.success).toHaveBeenCalledWith('Configuración QR guardada correctamente.');
+  });
+  it('saves the clock selection on the session date and keeps immediate opening on that date', async () => {
+    vi.setSystemTime(new Date('2026-11-11T13:30:00Z'));
+    const h = setup();
+
+    const clock = elements<React.ComponentProps<typeof AttendanceStartTimeField>>(
+      h.render(),
+      AttendanceStartTimeField,
+    )[0].props;
+
+    expect(clock).toMatchObject({ date: '2026-11-12', value: '10:00', disabled: false });
+    clock.onChange('23:57');
+    await click(h, 'Guardar configuración');
+    expect(mocks.configure).toHaveBeenCalledWith(7, {
+      startsAt: '2026-11-13T03:57:00.000Z',
+      endsAt: '2026-11-13T04:57:00.000Z',
+    });
+    expect(button(h.render(), 'Abrir ahora').disabled).toBe(true);
   });
   it('rejects invalid local times before calling backend', async () => {
     const h = setup();

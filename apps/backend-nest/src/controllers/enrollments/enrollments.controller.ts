@@ -3,6 +3,7 @@ import { DefaultValuePipe, ParseBoolPipe, Query } from '@nestjs/common';
 import { EnrollmentQueryDto } from 'src/dtos/enrollments/enrollment-query.dto';
 import { EnrollmentUpdateDto } from 'src/dtos/enrollments/enrollments-update.dto';
 import type { JwtPayload } from '@common/types/jwt-payload.type';
+import { hasAcademicScope } from '@common/utils/academic-role-scope';
 import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
 import { Permissions } from '@core/decorators/permissions/permissions.decorator';
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
@@ -31,10 +32,12 @@ export class EnrollmentsController {
     return this.enrollmentsService.getAll(query.status);
   }
 
-  @Permissions('enrollment.create')
+  @Permissions('enrollment.create', 'academic-scope.manage-enrollment')
   @Post()
   async create(@Body() dto: EnrollmentCreateDto, @CurrentUser() actor: JwtPayload) {
-    return this.enrollmentsService.create(dto, actor.idUser);
+    return hasAcademicScope(actor)
+      ? this.enrollmentsService.create(dto, actor.idUser, actor)
+      : this.enrollmentsService.create(dto, actor.idUser);
   }
 
   @Permissions('enrollment.get-my-enrollments')
@@ -111,35 +114,46 @@ export class EnrollmentsController {
 
   @Permissions('enrollment.get-one-by-id')
   @Get('id/:idEnrollment')
-  async getOneById(@Param('idEnrollment', ParseIntPipe) idEnrollment: number) {
-    return this.enrollmentsService.getOneById(idEnrollment);
+  async getOneById(
+    @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
+    @CurrentUser() actor: JwtPayload,
+  ) {
+    return actor.roles.includes('SUPERADMIN') || !actor.roles.includes('ASSISTANT')
+      ? this.enrollmentsService.getOneById(idEnrollment)
+      : this.enrollmentsService.getOneById(idEnrollment, actor.idUser);
   }
 
-  @Permissions('enrollment.update')
+  @Permissions('enrollment.update', 'academic-scope.manage-enrollment')
   @Patch(':idEnrollment')
   async update(
     @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
     @Body() dto: EnrollmentUpdateDto,
     @CurrentUser() actor: JwtPayload,
   ) {
-    return this.enrollmentsService.update(idEnrollment, dto, actor.idUser);
+    return hasAcademicScope(actor)
+      ? this.enrollmentsService.update(idEnrollment, dto, actor.idUser, actor)
+      : this.enrollmentsService.update(idEnrollment, dto, actor.idUser);
   }
 
-  @Permissions('enrollment.delete')
+  @Permissions('enrollment.delete', 'academic-scope.manage-enrollment')
   @Delete(':idEnrollment')
   async delete(
     @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
     @CurrentUser() actor: JwtPayload,
   ) {
-    return this.enrollmentsService.delete(idEnrollment, actor.idUser);
+    return hasAcademicScope(actor)
+      ? this.enrollmentsService.delete(idEnrollment, actor.idUser, actor)
+      : this.enrollmentsService.delete(idEnrollment, actor.idUser);
   }
 
-  @Permissions('enrollment.reactivate')
+  @Permissions('enrollment.reactivate', 'academic-scope.manage-enrollment')
   @Patch('reactivate/:idEnrollment')
   async reactivate(
     @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
     @CurrentUser() actor: JwtPayload,
   ) {
-    return this.enrollmentsService.reactivate(idEnrollment, actor.idUser);
+    return hasAcademicScope(actor)
+      ? this.enrollmentsService.reactivate(idEnrollment, actor.idUser, actor)
+      : this.enrollmentsService.reactivate(idEnrollment, actor.idUser);
   }
 }

@@ -5,6 +5,7 @@ import type { IUser } from '../users/user.interface';
 
 export interface IEnrollment {
   idEnrollment: number;
+  attendanceEnabled?: boolean;
   isActive: boolean;
   role: UserRole;
   course: ICourse;

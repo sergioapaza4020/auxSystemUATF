@@ -22,7 +22,13 @@ export function AttendancePageHeader({ enrollment, studentCount, onBack }: Atten
       spacing={2}
     >
       <Box>
-        <Typography variant='h4' fontWeight={700} sx={{ mb: 1 }}>
+        <Typography
+          component='h1'
+          variant='h4'
+          fontWeight={700}
+          sx={{ mb: 1 }}
+          data-tour='assistant-attendance-heading'
+        >
           Asistencia
         </Typography>
 

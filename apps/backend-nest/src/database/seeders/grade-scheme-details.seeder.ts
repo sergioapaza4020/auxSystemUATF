@@ -1,7 +1,8 @@
+import { isRetiredGlobalGradeItem } from '@repo/grade-calculations/assistant-grade-items';
 import { GradeItem } from 'src/entities/grade-items/grade-items.entity';
 import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
 import { GradeScheme } from 'src/entities/grade-schemes/grade-schemes.entity';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { gradeSchemeDetailsData } from '../data/grade-scheme-details.data';
 import { GradeSchemeDetailSeed } from '../interfaces/grade-scheme-details.interface';
 import { findSeedRecord, requireSeedReference, SeedDataError } from '../utils/seed-integrity';
@@ -23,7 +24,10 @@ export class GradeSchemeDetailSeeder {
       // criteria. A new distribution is written atomically by the runner's unit.
       if (await this.repository.countBy({ gradeScheme: { idGradeScheme: scheme.idGradeScheme } }))
         continue;
-      for (const item of gradeSchemeDetailsData.filter((detail) => detail.gradeScheme === name)) {
+      const details = gradeSchemeDetailsData.filter((detail) => detail.gradeScheme === name);
+      // A legacy distribution must be carried forward whole; its weights are never reassigned.
+      if (details.some(({ gradeItem }) => isRetiredGlobalGradeItem({ name: gradeItem }))) continue;
+      for (const item of details) {
         await this.create(item);
       }
     }
@@ -37,7 +41,7 @@ export class GradeSchemeDetailSeeder {
     );
     const gradeItem = await requireSeedReference(
       this.gradeItemRepository,
-      { name: data.gradeItem },
+      { name: data.gradeItem, scopeCourseId: IsNull() },
       'Criterio',
     );
 

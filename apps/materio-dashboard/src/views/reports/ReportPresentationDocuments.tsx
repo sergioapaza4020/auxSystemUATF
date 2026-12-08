@@ -196,6 +196,7 @@ export function ReportPresentationDocuments({
                 <Typography variant='body2'>{description}</Typography>
                 <Chip
                   size='small'
+                  data-tour={type === 'rotulado' ? 'assistant-reports-document-status' : undefined}
                   sx={{ alignSelf: 'flex-start' }}
                   color={!missing.length && !conflict ? 'success' : 'default'}
                   label={
@@ -219,6 +220,7 @@ export function ReportPresentationDocuments({
                   startIcon={<i className='ri-download-2-line' aria-hidden />}
                   disabled={!!missing.length || busy !== null || conflict}
                   onClick={() => void download(type)}
+                  data-tour={type === 'rotulado' ? 'assistant-reports-docx' : undefined}
                 >
                   {busy === type ? 'Generando documento…' : button}
                 </Button>
@@ -256,6 +258,7 @@ export function ReportPresentationDocuments({
               }
               disabled={!!archiveMissing.length || busy !== null || conflict}
               onClick={() => void downloadAll()}
+              data-tour='assistant-reports-zip'
             >
               {busy === 'all' ? 'Preparando archivo ZIP…' : 'Descargar todos los informes'}
             </Button>

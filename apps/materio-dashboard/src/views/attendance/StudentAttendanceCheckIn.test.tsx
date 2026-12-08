@@ -67,12 +67,30 @@ beforeEach(() => {
 });
 
 describe('student registration card', () => {
+  it.each(['QR', 'GEOLOCATION_QR'] as const)('shows %s without a direct GPS button', (mode) => {
+    mocks.state.sessions = [{ ...session, mode }];
+    expect(html()).toContain('Escanea el QR');
+    expect(html()).not.toContain('Marcar asistencia</button>');
+    mocks.state.sessions = [{ ...session, mode, state: 'SCHEDULED' }];
+    expect(html()).toContain('Disponible desde');
+    expect(html()).not.toContain('Marcar asistencia</button>');
+  });
+  it.each(['QR', 'GEOLOCATION_QR'] as const)('offers scanning for authorized open %s sessions', (mode) => {
+    mocks.state.sessions = [{ ...session, mode }];
+    expect(html()).not.toContain('Escanear QR');
+    mocks.user.permissions.push('attendance.qr.check-in');
+    expect(html()).toContain('Escanear QR');
+    expect(html()).not.toContain('Vista previa de la cámara');
+    mocks.state.sessions = [{ ...session, mode, state: 'SCHEDULED' }];
+    expect(html()).not.toContain('Escanear QR');
+  });
+
   it('shows a discreet empty state, separate from academic counters', () => {
     expect(html()).toContain('Registro de asistencia');
     expect(html()).toContain('No hay una sesión');
     expect(html()).not.toContain('Marcar asistencia</button>');
   });
-  it('shows all open sessions and only the next scheduled session', () => {
+  it('shows all eligible open and scheduled sessions', () => {
     mocks.state.sessions = [
       session,
       { ...session, idAttendanceSession: 8 },
@@ -84,7 +102,7 @@ describe('student registration card', () => {
     expect(result).toContain('Sesión #7');
     expect(result).toContain('Sesión #8');
     expect(result).toContain('Sesión #9');
-    expect(result).not.toContain('Sesión #10');
+    expect(result).toContain('Sesión #10');
     expect(result.match(/>Marcar asistencia<\/button>/g)).toHaveLength(2);
     expect(result).toContain('Bolivia');
   });

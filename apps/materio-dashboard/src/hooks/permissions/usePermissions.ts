@@ -8,7 +8,7 @@ import type { IPermission } from '@/interfaces/permissions/permission.interface'
 
 export function usePermissions() {
   const [permissions, setPermissions] = useState<IPermission[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -23,7 +23,7 @@ export function usePermissions() {
   }, []);
 
   useEffect(() => {
-    void load();
+    void load().catch(() => {});
   }, [load]);
 
   return {

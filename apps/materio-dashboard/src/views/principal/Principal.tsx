@@ -4,6 +4,8 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Card from '@mui/material/Card';
+import CardContent from '@mui/material/CardContent';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
@@ -13,6 +15,8 @@ import { useMyEnrollments } from '@/hooks/enrollments/useMyEnrollments';
 
 // Enum Imports
 import { UserRole } from '@/enums/userRole';
+import { hasPermission } from '@/utils/hasPermission';
+import type { ICurrentUser } from '@/interfaces/auth/current-user.interface';
 
 // Component Imports
 import { TourLauncher } from '@/components/tours/TourLauncher';
@@ -235,16 +239,11 @@ export function Principal() {
             {error ?? (user ? 'No tienes permiso para consultar tus materias.' : 'No se pudo verificar tu sesión.')}
           </Alert>
         ) : enrollments.length === 0 ? (
-          <Alert
-            severity='info'
-            variant='outlined'
-            sx={{
-              borderRadius: 3,
-              py: 1.5,
-            }}
-          >
-            No tienes materias matriculadas actualmente.
-          </Alert>
+          user ? (
+            <EmptyHomeState user={user} />
+          ) : (
+            <Alert severity='error'>No se pudo verificar tu sesión.</Alert>
+          )
         ) : (
           <Grid container spacing={3}>
             {enrollments.map((enrollment, index) => (
@@ -256,6 +255,122 @@ export function Principal() {
         )}
       </Box>
     </Stack>
+  );
+}
+
+type EmptyHomeCopy = { title: string; description: string; icon: string; href?: string; action?: string };
+
+export function getEmptyHomeCopy(user: ICurrentUser): EmptyHomeCopy {
+  if (user.roles.includes('SUPERADMIN')) {
+    return {
+      title: 'Bienvenido a la administración del sistema',
+      description: 'Puedes gestionar el sistema desde las opciones administrativas del menú lateral.',
+      icon: 'ri-settings-3-line',
+      ...(hasPermission(user, 'user.get-all') && {
+        href: '/dashboard/super-admin/users',
+        action: 'Administrar usuarios',
+      }),
+    };
+  }
+
+  if (user.roles.includes('ADMIN')) {
+    return {
+      title: 'Panel administrativo de tu carrera',
+      description: 'Gestiona la actividad académica y las materias dentro del alcance de tu carrera.',
+      icon: 'ri-building-4-line',
+      ...(hasPermission(user, 'academic-scope.read') && {
+        href: '/dashboard/academic-scope',
+        action: 'Abrir gestión académica',
+      }),
+    };
+  }
+
+  if (user.roles.includes('DIRECTOR')) {
+    return {
+      title: 'Supervisión académica de tu carrera',
+      description: 'Consulta las materias y su actividad académica dentro de la carrera que diriges.',
+      icon: 'ri-book-open-line',
+      ...(hasPermission(user, 'academic-scope.read') && {
+        href: '/dashboard/academic-scope',
+        action: 'Consultar actividad académica',
+      }),
+    };
+  }
+
+  if (user.roles.includes('DEAN')) {
+    return {
+      title: 'Supervisión académica de tu facultad',
+      description: 'Consulta la actividad de las materias dentro del alcance de tu facultad.',
+      icon: 'ri-government-line',
+      ...(hasPermission(user, 'academic-scope.read') && {
+        href: '/dashboard/academic-scope',
+        action: 'Consultar actividad académica',
+      }),
+    };
+  }
+
+  if (user.roles.includes('TEACHER')) {
+    return {
+      title: 'Aún no tienes materias asignadas',
+      description: 'Cuando se te asigne una materia, aparecerá aquí para que consultes su actividad académica.',
+      icon: 'ri-presentation-line',
+    };
+  }
+
+  if (user.roles.includes('ASSISTANT')) {
+    return {
+      title: 'No tienes materias asignadas',
+      description: 'Las materias en las que participes como auxiliar aparecerán aquí cuando estén activas.',
+      icon: 'ri-graduation-cap-line',
+    };
+  }
+
+  return {
+    title: 'No tienes matrículas activas',
+    description: 'Las materias en las que estés matriculado aparecerán aquí durante el periodo académico activo.',
+    icon: 'ri-book-open-line',
+  };
+}
+
+function EmptyHomeState({ user }: { user: ICurrentUser }) {
+  const copy = getEmptyHomeCopy(user);
+
+  return (
+    <Card variant='outlined' sx={{ borderRadius: 3 }}>
+      <CardContent>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems={{ sm: 'center' }}>
+          <Box
+            aria-hidden='true'
+            sx={{
+              width: 52,
+              height: 52,
+              flexShrink: 0,
+              display: 'grid',
+              placeItems: 'center',
+              borderRadius: 2,
+              color: 'primary.main',
+              bgcolor: 'action.hover',
+              '& i': { fontSize: '1.6rem' },
+            }}
+          >
+            <i className={copy.icon} />
+          </Box>
+          <Box sx={{ flex: 1 }}>
+            <Typography variant='h6' component='h2' sx={{ fontWeight: 700 }}>
+              {copy.title}
+            </Typography>
+            <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>
+              {copy.description}
+            </Typography>
+          </Box>
+          {copy.href && copy.action && (
+            <Button href={copy.href} variant='outlined' endIcon={<i className='ri-arrow-right-line' />}>
+              {copy.action}
+            </Button>
+          )}
+        </Stack>
+      </CardContent>
+    </Card>
   );
 }
 

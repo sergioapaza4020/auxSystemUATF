@@ -1,6 +1,10 @@
 'use client';
 
+import { useState } from 'react';
+
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
+
+import { TourLauncher } from '@/components/tours/TourLauncher';
 
 import Form from '@components/Form';
 
@@ -15,6 +19,8 @@ import { LoadingOverlay } from '@/components/feedback/LoadingOverlay';
 
 interface RoleEditDialogProps {
   open: boolean;
+  guide?: boolean;
+  guidePermissions?: boolean;
   initialValue?: IRoleCreate;
   permissions: IPermission[];
   loadingPermissions: boolean;
@@ -25,6 +31,8 @@ interface RoleEditDialogProps {
 
 export function RoleEditDialog({
   open,
+  guide = false,
+  guidePermissions = false,
   initialValue,
   permissions,
   loadingPermissions,
@@ -32,6 +40,8 @@ export function RoleEditDialog({
   onClose,
   onSubmit,
 }: RoleEditDialogProps) {
+  const [tourRunning, setTourRunning] = useState(false);
+
   const { role, updateField, isValid } = useRoleForm({
     initialValue,
   });
@@ -45,8 +55,16 @@ export function RoleEditDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth='sm'>
+    <Dialog
+      open={open}
+      onClose={tourRunning ? undefined : onClose}
+      disableEnforceFocus={tourRunning}
+      disableEscapeKeyDown={tourRunning}
+      fullWidth
+      maxWidth='sm'
+    >
       <DialogTitle
+        data-tour={guide ? 'admin-roles-heading' : undefined}
         sx={{
           textAlign: 'center',
           textTransform: 'uppercase',
@@ -57,8 +75,12 @@ export function RoleEditDialog({
       </DialogTitle>
 
       <DialogContent>
+        {open && guide && !loading && !loadingPermissions && (
+          <TourLauncher id='admin-roles-permissions' onRunningChange={setTourRunning} />
+        )}
         <Form onSubmit={handleSubmit} id='role-form'>
           <RoleFields
+            guidePermissions={guide && guidePermissions}
             form={role}
             permissions={permissions}
             loadingPermissions={loadingPermissions}
@@ -75,6 +97,7 @@ export function RoleEditDialog({
         <Button
           variant='contained'
           color='primary'
+          data-tour={guide ? 'admin-roles-save' : undefined}
           type='submit'
           form='role-form'
           disabled={loading || loadingPermissions || !isValid}

@@ -10,7 +10,7 @@ import { EnrollmentCard } from '@/components/principal/EnrollmentCard';
 import { UserRole } from '@/enums/userRole';
 import type { ICurrentUser } from '@/interfaces/auth/current-user.interface';
 import type { IMyEnrollment } from '@/interfaces/enrollments/enrollment.interface';
-import { Principal } from './Principal';
+import { getEmptyHomeCopy, Principal } from './Principal';
 
 const mocks = vi.hoisted(() => ({
   auth: { user: null as ICurrentUser | null, loading: false },
@@ -73,6 +73,18 @@ describe('Current subjects', () => {
     expect(elements(h.render(), EnrollmentCard)).toHaveLength(0);
     h.unmount();
   });
+  it('keeps accessible subjects visible for a user with administrative and student roles', async () => {
+    mocks.auth = {
+      user: { ...user, roles: ['ADMIN', 'STUDENT'], permissions: [...user.permissions, 'academic-scope.read'] },
+      loading: false,
+    };
+    vi.mocked(getMyEnrollments).mockResolvedValue([row(UserRole.STUDENT, 12)]);
+    const h = hookHarness(Principal);
+
+    h.render();
+    await vi.waitFor(() => expect(elements(h.render(), EnrollmentCard)).toHaveLength(1));
+    h.unmount();
+  });
   it('aborts the request when leaving the page', () => {
     vi.mocked(getMyEnrollments).mockResolvedValue([]);
     const h = hookHarness(Principal);
@@ -91,11 +103,11 @@ describe('Authentication and error states', () => {
     vi.mocked(getMyEnrollments).mockResolvedValue([]);
     const h = hookHarness(Principal);
 
-    expect(html(h.render())).not.toContain('No tienes materias matriculadas');
+    expect(html(h.render())).not.toContain('No tienes matrículas activas');
     expect(getMyEnrollments).not.toHaveBeenCalled();
     mocks.auth = { user, loading: false };
     h.render();
-    await vi.waitFor(() => expect(html(h.render())).toContain('No tienes materias matriculadas'));
+    await vi.waitFor(() => expect(html(h.render())).toContain('No tienes matrículas activas'));
     mocks.auth = { ...mocks.auth, user: { ...user, name: 'Updated' } };
     h.render();
 
@@ -117,5 +129,31 @@ describe('Authentication and error states', () => {
 
     expect(getMyEnrollments).toHaveBeenCalledTimes(1);
     h.unmount();
+  });
+});
+
+describe('Role-aware empty dashboard', () => {
+  const copyFor = (role: string, permissions: string[] = []) =>
+    getEmptyHomeCopy({ ...user, roles: [role], permissions });
+
+  it.each([
+    ['SUPERADMIN', 'Bienvenido a la administración del sistema'],
+    ['ADMIN', 'Panel administrativo de tu carrera'],
+    ['DIRECTOR', 'Supervisión académica de tu carrera'],
+    ['DEAN', 'Supervisión académica de tu facultad'],
+    ['TEACHER', 'Aún no tienes materias asignadas'],
+    ['ASSISTANT', 'No tienes materias asignadas'],
+    ['STUDENT', 'No tienes matrículas activas'],
+  ])('shows the contextual empty state for %s', (role, title) => {
+    expect(copyFor(role).title).toBe(title);
+  });
+
+  it('links SUPERADMIN and scoped staff only to existing destinations they can access', () => {
+    expect(copyFor('SUPERADMIN').href).toBe('/dashboard/super-admin/users');
+    expect(copyFor('ADMIN', ['academic-scope.read']).href).toBe('/dashboard/academic-scope');
+    expect(copyFor('DIRECTOR', ['academic-scope.read']).href).toBe('/dashboard/academic-scope');
+    expect(copyFor('DEAN', ['academic-scope.read']).href).toBe('/dashboard/academic-scope');
+    expect(copyFor('ADMIN', ['user.get-all']).href).toBeUndefined();
+    expect(copyFor('STUDENT', ['academic-scope.read']).href).toBeUndefined();
   });
 });

@@ -7,6 +7,8 @@ export interface IActivityCreate {
   description?: string;
   dueDate: string;
   publicationDate?: string;
+  countsTowardGrade?: boolean;
+  includeInReport?: boolean;
 }
 
 export interface IActivityUpdate {
@@ -14,6 +16,8 @@ export interface IActivityUpdate {
   description?: string;
   dueDate?: string;
   publicationDate?: string;
+  countsTowardGrade?: boolean;
+  includeInReport?: boolean;
 }
 
 export const getActivitiesByGradeSchemeDetail = async (idGradeSchemeDetail: number): Promise<IActivity[]> => {

@@ -114,11 +114,15 @@ export function useAttendanceQr(
         setError(qrUnavailable(cause) ? attendanceQrError(cause) : 'No se pudo actualizar el código QR.');
 
         if (qrUnavailable(cause)) {
-          terminal = true;
           current = null;
           setCode(null);
           setValid(false);
-          callback.current();
+
+          // Missing server keys are a service outage, not proof that the session closed.
+          if (!(axios.isAxiosError(cause) && cause.response?.status === 503)) {
+            terminal = true;
+            callback.current();
+          }
         }
       } finally {
         if (active && version === generation) {

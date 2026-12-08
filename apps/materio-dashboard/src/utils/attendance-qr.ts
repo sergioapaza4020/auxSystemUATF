@@ -39,6 +39,8 @@ export function attendanceQrErrorCode(error: unknown): string | null {
 }
 
 export function attendanceQrError(error: unknown): string {
+  if (axios.isAxiosError(error) && error.response?.status === 503)
+    return 'El servicio QR no está disponible. Solicita revisar la configuración del servidor e inténtalo nuevamente.';
   const code = attendanceQrErrorCode(error);
 
   if (code && messages[code]) return messages[code];

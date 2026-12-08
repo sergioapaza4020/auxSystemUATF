@@ -237,7 +237,17 @@ async function main() {
       ]) {
         await selectSection(id, title);
       }
-      assert.ok(await evalPage(`Math.abs(${nav}.getBoundingClientRect().top) < 2`));
+      await wait(`(() => {
+        const bar = ${nav};
+        let parent = bar.parentElement;
+        while (parent && parent !== document.scrollingElement) {
+          if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)) break;
+          parent = parent.parentElement;
+        }
+        const top = parent && parent !== document.scrollingElement
+          ? parent.getBoundingClientRect().top + parent.clientTop : 0;
+        return Math.abs(bar.getBoundingClientRect().top - top) < 2;
+      })()`);
       assert.equal(await evalPage(`${nav}.querySelectorAll('button.MuiButton-containedPrimary').length`), 1);
       if ((width === 1366 && !dark) || (width === 375 && dark)) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
@@ -329,9 +339,9 @@ async function main() {
     await wait(`${select('Franja horaria del horario 2')}?.textContent === '10:00 - 12:15'`);
     assert.equal(await evalPage(`${select('Franja horaria del horario 1')}.textContent`), '07:45 - 10:00');
 
-    await type('Fecha de presentación', '27/11/2026');
-    await type('Destinatario institucional', 'Dra. Ana Prueba');
-    await type('Cargo y unidad', 'Dirección sintética');
+    await type('Fecha de presentación o entrega', '27/11/2026');
+    await type('Destinatario de la carta', 'Dra. Ana Prueba');
+    await type('Cargo del destinatario de la carta', 'Dirección sintética');
     await wait(`${button('Descargar carta')} && !${button('Descargar carta')}.disabled`);
     await evalPage(`${button('Descargar rotulado')}.focus()`);
     await wait('document.activeElement?.textContent.includes("Descargar rotulado")');

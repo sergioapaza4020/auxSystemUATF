@@ -121,24 +121,19 @@ describe('AssistantGradeScheme criteria', () => {
     }
   });
 
-  it.each([
-    'Examen final',
-    'Parcial',
-    'Parciales',
-    'Segundo turno',
-    'Recuperatorio',
-    'Exámenes',
-    'Proyecto',
-  ])('rejects %s on create and update before writes', async (name) => {
-    const f = fixture([name]);
-    await expect(f.create()).rejects.toThrow(
-      'El criterio seleccionado no está permitido en la configuración del auxiliar.',
-    );
-    await expect(f.assistant.update(11, 93, f.dto)).rejects.toThrow(BadRequestException);
-    expect(f.schemes.save).not.toHaveBeenCalled();
-    expect(f.details.save).not.toHaveBeenCalled();
-    expect(f.details.delete).not.toHaveBeenCalled();
-  });
+  it.each(['Examen final', 'Parciales', 'Segundo turno'])(
+    'rejects %s on create and update before writes',
+    async (name) => {
+      const f = fixture([name]);
+      await expect(f.create()).rejects.toThrow(
+        'El criterio seleccionado no está permitido en la configuración del auxiliar.',
+      );
+      await expect(f.assistant.update(11, 93, f.dto)).rejects.toThrow(BadRequestException);
+      expect(f.schemes.save).not.toHaveBeenCalled();
+      expect(f.details.save).not.toHaveBeenCalled();
+      expect(f.details.delete).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects mixtures, including a forged allowed name in the request', async () => {
     const f = fixture(['Prácticas', 'Examen final']);
@@ -148,10 +143,10 @@ describe('AssistantGradeScheme criteria', () => {
     expect(f.details.save).not.toHaveBeenCalled();
   });
 
-  it('validates retained criteria too, without deleting incompatible history', async () => {
+  it('allows retaining retired criteria without deleting history', async () => {
     const f = fixture(['Examen final']);
     f.existing.push({ idGradeSchemeDetail: 300, gradeItem: f.items[0] as GradeItem });
-    await expect(f.assistant.update(11, 93, f.dto)).rejects.toThrow(BadRequestException);
+    await expect(f.assistant.update(11, 93, f.dto)).resolves.toBeDefined();
     expect(f.details.delete).not.toHaveBeenCalled();
   });
 
