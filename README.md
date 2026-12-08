@@ -102,7 +102,7 @@ Los paquetes bajo `packages/` comparten lógica entre las aplicaciones; la insta
 ### 2. Clonar e instalar
 
 ```bash
-git clone <URL_DE_TU_REPOSITORIO>
+git clone https://gitlab.com/Zergio23/auxsystemuatf.git
 cd auxSystemUATF
 pnpm install
 ```
@@ -113,7 +113,7 @@ Crear los archivos locales a partir de los ejemplos versionados:
 
 ```text
 apps/backend-nest/.env.example          → apps/backend-nest/.env
-apps/materio-dashboard/.env.example     → apps/materio-dashboard/.env.local
+apps/materio-dashboard/.env.example     → apps/materio-dashboard/.env
 ```
 
 Configurar al menos las conexiones, secretos JWT y orígenes de autenticación. La variable privada `AUTH_TRANSPORT_KEY` debe coincidir en ambos servicios y **no** llevar el prefijo `NEXT_PUBLIC_`.
@@ -141,7 +141,6 @@ pnpm dev
 | :--- | :--- |
 | 🌐 Interfaz | http://localhost:3000 |
 | ⚙️ API | http://localhost:3001/api |
-| 📖 Swagger UI | http://localhost:3001/api |
 
 **Importante:** Swagger UI comparte la ruta base `/api` en la configuración actual; las rutas REST utilizan también ese prefijo.
 
@@ -153,9 +152,6 @@ pnpm --filter aux-system-uatf-backend dev
 
 # Frontend
 pnpm --filter aux-system-uatf-frontend dev
-
-# Worker de importaciones (en otra terminal)
-pnpm --filter aux-system-uatf-backend worker:dev
 ```
 
 ---
@@ -173,7 +169,7 @@ Estas herramientas se encuentran en el directorio [`tools/test-data/`](tools/tes
 tools/
 └── test-data/
     ├── requirements.txt
-    ├── <script-generador>.py
+    ├── generate_users.py
     ├── .venv/                   # Entorno virtual local
     └── output/                  # Archivos generados
 ```
