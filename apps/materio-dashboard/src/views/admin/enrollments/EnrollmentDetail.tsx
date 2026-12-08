@@ -22,6 +22,7 @@ import type {
 
 import { UserRole } from '@/enums/userRole';
 
+import { createEvaluationType } from '@/api/assistant-grade-schemes.service';
 import { useGradeItems } from '@/hooks/grade-items';
 import { useActivities } from '@/hooks/activities/useActivities';
 import { useEnrollmentStudentsPage } from '@/hooks/enrollments/useEnrollmentStudentsPage';
@@ -116,13 +117,16 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
     loading: loadingGradeItems,
     error: gradeItemsError,
     load: loadGradeItems,
-  } = useGradeItems(assistantDialogOpen);
+  } = useGradeItems(assistantDialogOpen, enrollment.course.idCourse, enrollment.idEnrollment);
 
   const initialScheme = useMemo<IAssistantGradeSchemeCreate | undefined>(
     () =>
       assistantGradeScheme
         ? {
             assistantPercentage: assistantGradeScheme.assistantPercentage,
+            attendanceEnabled: assistantGradeScheme.attendanceEnabled,
+            practicesEnabled: assistantGradeScheme.practicesEnabled,
+            expectedUpdatedAt: assistantGradeScheme.updatedAt,
 
             name: assistantGradeScheme.name,
 
@@ -259,6 +263,8 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
             onRetrySummary={studentGrades.reload}
             showGrades={canReadGrades}
             guideAttendance={canReadAttendance}
+            attendanceDisabled={(assistantGradeScheme?.attendanceEnabled ?? enrollment.attendanceEnabled) === false}
+            canReadAttendanceHistory={canReadAttendance}
             guideRoster={canReadRoster}
             students={studentGrades.students}
             loading={studentGrades.loading}
@@ -281,6 +287,19 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
           loadingGradeItems={loadingGradeItems}
           gradeItemsError={gradeItemsError}
           onRetryGradeItems={() => void loadGradeItems()}
+          onReloadScheme={onActivitiesChanged}
+          onCreateType={
+            hasPermission(user, 'assistant-grade-scheme.create') || hasPermission(user, 'assistant-grade-scheme.update')
+              ? async (name) => {
+                  const item = await createEvaluationType(enrollment.course.idCourse, enrollment.idEnrollment, name);
+
+                  await loadGradeItems();
+
+                  return item;
+                }
+              : undefined
+          }
+          existingItems={assistantGradeScheme?.details.map(({ gradeItem }) => gradeItem)}
           archivedDetails={assistantGradeScheme?.archivedDetails}
           initialValue={initialScheme}
           onClose={() => setAssistantDialogOpen(false)}
@@ -304,7 +323,19 @@ function ManagedEnrollmentDetail(props: EnrollmentDetailProps) {
           saving={savingActivity}
           activities={activities}
           gradeItemName={selectedGradeItemName}
+          readOnly={
+            assistantGradeScheme?.practicesEnabled === false &&
+            assistantGradeScheme.details.some(
+              (detail) =>
+                detail.idGradeSchemeDetail === selectedGradeSchemeDetailId &&
+                detail.gradeItem.scopeCourseId == null &&
+                detail.gradeItem.name === 'Prácticas',
+            )
+          }
           idGradeSchemeDetail={selectedGradeSchemeDetailId}
+          participationLocked={assistantGradeScheme?.details.some(
+            (detail) => detail.idGradeSchemeDetail === selectedGradeSchemeDetailId && (detail.gradeCount ?? 0) > 0,
+          )}
           onClose={() => {
             setActivityDialogOpen(false);
             setSelectedGradeSchemeDetailId(null);

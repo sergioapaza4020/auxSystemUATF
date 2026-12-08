@@ -551,6 +551,54 @@ const browserOutput = process.env.REPORT3_BROWSER_OUTPUT;
         classes: [{ sessionId: 1, changes: { counted: true } }],
       })
       .expect(200);
+    // Exercise all four options against the same existing draft.
+    await database.source.query(`
+      INSERT INTO activities(id_activity,id_grade_scheme_detail,name,due_date,counts_toward_grade,include_in_report)
+        VALUES (20,1,'Solo promedio','2026-05-11',true,false),
+               (21,1,'Solo informe','2026-05-12',false,true),
+               (22,1,'Solo registro','2026-05-13',false,false);
+      INSERT INTO grades(id_enrollment,id_grade_scheme_detail,id_activity,score)
+        VALUES (5,1,20,90),(5,1,21,85),(5,1,22,100);
+    `);
+    try {
+      const response = await api.get(`${url}/1`).expect(200);
+      const { data } = response.body as { data: Awaited<ReturnType<ReportsService['read']>> };
+      expect(data.academic.activities.map(({ name }: { name: string }) => name)).toEqual([
+        'Práctica 1',
+        'Práctica 2',
+        'Solo informe',
+      ]);
+      expect(data.academic.grades?.students[0]).toMatchObject({
+        totalRaw: 30,
+        assistantContribution: 6,
+      });
+      expect(data.draft?.version).toBe(workspace.data.draft.version + 1);
+      const details = data.academic.grades?.scheme?.details;
+      details?.push({
+        idGradeSchemeDetail: 22,
+        name: 'Laboratorio informativo',
+        percentage: 0,
+        maximumScore: 0,
+        permissionWeight: 1,
+      });
+      const mapped = new ReportDocumentMapper().fromWorkspace(data, 'final');
+      if (mapped.type !== 'final') throw new Error('Informe final esperado');
+      expect(mapped.grades?.criteria.map(({ id }) => id)).toEqual([1]);
+      expect(mapped).toMatchObject({
+        practices: {
+          activities: [
+            { activity: 'Práctica 1' },
+            { activity: 'Práctica 2' },
+            { activity: 'Solo informe' },
+          ],
+        },
+      });
+    } finally {
+      await database.source.query(`
+        DELETE FROM grades WHERE id_activity IN (20,21,22);
+        DELETE FROM activities WHERE id_activity IN (20,21,22);
+      `);
+    }
     const current = (await api.get(`${url}/1`).expect(200)).body as {
       data: { draft: { version: number } };
     };

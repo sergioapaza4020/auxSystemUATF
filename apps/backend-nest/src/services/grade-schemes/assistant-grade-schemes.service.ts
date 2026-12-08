@@ -6,7 +6,7 @@ import { GradeItem } from 'src/entities/grade-items/grade-items.entity';
 import { RecordStatus } from 'src/dtos/common/status-query.dto';
 import { withActiveActivities } from '@common/utils/active-activities';
 import { statusFilter } from '@common/utils/status-filter';
-import { isAssistantGradeItem } from '@repo/grade-calculations/assistant-grade-items';
+import { isRetiredGlobalGradeItem } from '@repo/grade-calculations/assistant-grade-items';
 import { Course } from 'src/entities/courses/courses.entity';
 import {
   normalizeEvaluationName,
@@ -63,9 +63,9 @@ export class AssistantGradeSchemesService {
           isActive: true,
         },
       ],
-      order: { name: 'ASC' },
+      order: { name: 'ASC', idGradeItem: 'ASC' },
     });
-    return items.filter((item) => item.scopeCourseId != null || isAssistantGradeItem(item));
+    return items.filter((item) => !isRetiredGlobalGradeItem(item));
   }
 
   async createType(idAssistant: number, idCourse: number, name: string, idEnrollment?: number) {
@@ -73,9 +73,7 @@ export class AssistantGradeSchemesService {
     if (!normalizedName)
       throw new BadRequestException('Escribe un nombre para el tipo de evaluación.');
     const duplicate = () =>
-      new ConflictException(
-        'Ya existe un tipo de evaluación con ese nombre. Puedes utilizar el existente.',
-      );
+      new ConflictException('Nombre de criterio no disponible para esta configuración.');
     try {
       return await this.dataSource.transaction(async (manager) => {
         const enrollment = await this.getAssistantEnrollment(
@@ -94,11 +92,18 @@ export class AssistantGradeSchemesService {
           where: [{ scopeCourseId: IsNull() }, { scopeCourseId: idCourse, scopeSemesterId }],
           withDeleted: true,
         });
-        if (
-          isAssistantGradeItem({ name }) ||
-          items.some((item) => normalizeEvaluationName(item.name) === normalizedName)
-        )
-          throw duplicate();
+        if (isRetiredGlobalGradeItem({ name })) throw duplicate();
+        const matches = items.filter(
+          (item) => normalizeEvaluationName(item.name) === normalizedName,
+        );
+        const selectable = matches.find(
+          (item) => item.isActive && !item.deletedAt && !isRetiredGlobalGradeItem(item),
+        );
+        if (selectable)
+          throw new ConflictException(
+            `${selectable.name} ya existe. Puedes seleccionarlo del catálogo.`,
+          );
+        if (matches.length) throw duplicate();
         const item = await repository.save(
           repository.create({
             name: name.normalize('NFC').trim().replace(/\s+/gu, ' '),
@@ -203,6 +208,8 @@ export class AssistantGradeSchemesService {
         name: dto.name ?? 'Configuración del auxiliar',
         description: dto.description ?? undefined,
         assistantPercentage: dto.assistantPercentage,
+        attendanceEnabled: dto.attendanceEnabled ?? true,
+        practicesEnabled: dto.practicesEnabled ?? true,
         assistantEnrollment: enrollment,
       });
 
@@ -278,16 +285,9 @@ export class AssistantGradeSchemesService {
         throw new NotFoundException('Configuración del auxiliar no encontrada');
       }
 
+      if (dto.expectedUpdatedAt && scheme.updatedAt.toISOString() !== dto.expectedUpdatedAt)
+        throw new ConflictException('La configuración cambió. Vuelve a abrirla antes de guardar.');
       const owner = scheme.assistantEnrollment;
-      await validateAssistantGradeItems(
-        manager,
-        dto.details,
-        owner?.course &&
-          owner.semester && {
-            courseId: owner.course.idCourse,
-            semesterId: owner.semester.idSemester,
-          },
-      );
       const gradeSchemeRepository = manager.getRepository(GradeScheme);
       const detailRepository = manager.getRepository(GradeSchemeDetail);
 
@@ -298,6 +298,16 @@ export class AssistantGradeSchemesService {
         .orderBy('detail.idGradeSchemeDetail', 'ASC')
         .setLock('pessimistic_write', undefined, ['detail'])
         .getMany();
+      await validateAssistantGradeItems(
+        manager,
+        dto.details,
+        owner?.course &&
+          owner.semester && {
+            courseId: owner.course.idCourse,
+            semesterId: owner.semester.idSemester,
+          },
+        new Set(activeCriteria(existing).map(({ gradeItem }) => gradeItem.idGradeItem)),
+      );
       const before = schemeState(await readScheme(manager, idAssistantGradeScheme));
       if (
         new Set(existing.map((detail) => detail.gradeItem.idGradeItem)).size !== existing.length
@@ -364,6 +374,20 @@ export class AssistantGradeSchemesService {
             );
           detail = detailRepository.create({ gradeScheme: scheme, gradeItem: item });
         }
+        if (input.percentage > 0 && Number(detail.percentage) === 0 && detail.idGradeSchemeDetail) {
+          const activities = manager.getRepository(Activity);
+          const where = {
+            gradeSchemeDetail: { idGradeSchemeDetail: detail.idGradeSchemeDetail },
+            isActive: true,
+          };
+          if (
+            (await activities.existsBy({ ...where, countsTowardGrade: false })) &&
+            !(await activities.existsBy({ ...where, countsTowardGrade: true }))
+          )
+            throw new BadRequestException(
+              'Un criterio con solo actividades informativas debe tener ponderación 0%.',
+            );
+        }
         detail.percentage = input.percentage;
         detail.permissionWeight = input.permissionWeight ?? detail.permissionWeight ?? 1;
         detail.order = index + 1;
@@ -372,7 +396,10 @@ export class AssistantGradeSchemesService {
       scheme.name = dto.name ?? scheme.name;
       scheme.description = dto.description ?? scheme.description;
       scheme.assistantPercentage = dto.assistantPercentage;
+      scheme.attendanceEnabled = dto.attendanceEnabled ?? scheme.attendanceEnabled;
+      scheme.practicesEnabled = dto.practicesEnabled ?? scheme.practicesEnabled;
       scheme.updatedBy = idAssistant;
+      scheme.updatedAt = new Date(Math.max(Date.now(), (scheme.updatedAt?.getTime() ?? 0) + 1));
       await gradeSchemeRepository.save(scheme);
       for (const detail of removed) {
         if (deactivations.has(detail.idGradeSchemeDetail)) {

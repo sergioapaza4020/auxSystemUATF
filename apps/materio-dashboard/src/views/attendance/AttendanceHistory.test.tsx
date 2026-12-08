@@ -5,6 +5,26 @@ import { describe, expect, it } from 'vitest';
 import { AttendanceHistory } from './AttendanceHistory';
 
 describe('AttendanceHistory', () => {
+  it.each([
+    [true, 'Solo puedes consultar las sesiones de asistencia registradas.'],
+    [false, 'Abre una sesión para revisar o ajustar su asistencia.'],
+  ])('describes the available actions when readOnly is %s', (readOnly, description) => {
+    const html = renderToStaticMarkup(
+      <AttendanceHistory
+        readOnly={readOnly}
+        meta={{ page: 1, limit: 5, total: 0, totalPages: 0 }}
+        onPageChange={() => {}}
+        onLimitChange={() => {}}
+        onSelectSession={() => {}}
+        selectedSessionId={null}
+        loading={false}
+        sessions={[]}
+      />,
+    );
+
+    expect(html).toContain(description);
+  });
+
   it('shows GEO mode, derived state and pending without disclosing coordinates', () => {
     const html = renderToStaticMarkup(
       <AttendanceHistory

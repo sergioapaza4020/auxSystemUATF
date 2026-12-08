@@ -865,7 +865,13 @@ export class AttendancesService {
       })
       .andWhere('assistant.isActive = true')
       .andWhere('assistant.role = :assistantRole', { assistantRole: CourseRelations.ASSISTANT })
-      .andWhere('session.mode = :mode', { mode: AttendanceSessionMode.GEOLOCATION })
+      .andWhere('session.mode IN (:...modes)', {
+        modes: [
+          AttendanceSessionMode.GEOLOCATION,
+          AttendanceSessionMode.QR,
+          AttendanceSessionMode.GEOLOCATION_QR,
+        ],
+      })
       .andWhere('session.openedAt IS NOT NULL')
       .andWhere('session.closedAt IS NULL AND session.cancelledAt IS NULL')
       .andWhere('session.endsAt > :now AND session.startsAt <= :upcomingUntil', {
@@ -906,6 +912,7 @@ export class AttendancesService {
       const mark = own.get(session.idAttendanceSession);
       return {
         idAttendanceSession: session.idAttendanceSession,
+        mode: session.mode,
         date: session.date,
         startsAt: session.startsAt!,
         endsAt: session.endsAt!,

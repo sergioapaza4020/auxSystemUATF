@@ -50,7 +50,7 @@ describe('assistant tours', () => {
     const target = (key: string) => (name === key ? element : undefined);
 
     for (const id of ids) {
-      expect(tours[id].version).toBe(1);
+      expect(tours[id].version).toBe(id === 'assistant-course-configuration' ? 4 : 1);
       expect(tours[id].route.test('/dashboard/enrollments/17')).toBe(true);
       expect(tours[id].route.test('/dashboard/enrollments/17/grades')).toBe(false);
     }
@@ -73,6 +73,7 @@ describe('assistant tours', () => {
     expect(form.map(({ element }) => element)).toEqual([
       '[data-tour="assistant-configuration-heading"]',
       '[data-tour="assistant-configuration-scheme"]',
+      '[data-tour="assistant-course-academic-tools"]',
       '[data-tour="assistant-configuration-criteria"]',
       '[data-tour="assistant-configuration-weights"]',
       '[data-tour="assistant-configuration-save"]',

@@ -1,0 +1,72 @@
+{
+  "views": [
+    {
+      "view": "config",
+      "zoom": true,
+      "width": 683,
+      "clientWidth": 683,
+      "scrollWidth": 683,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 2,
+      "tourSteps": 7
+    },
+    {
+      "view": "grades",
+      "zoom": true,
+      "width": 683,
+      "clientWidth": 675,
+      "scrollWidth": 675,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 2,
+      "tourSteps": 5
+    },
+    {
+      "view": "attendance",
+      "zoom": true,
+      "width": 683,
+      "clientWidth": 675,
+      "scrollWidth": 675,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 2,
+      "historyReadOnlyText": true
+    },
+    {
+      "view": "config",
+      "zoom": false,
+      "width": 375,
+      "clientWidth": 375,
+      "scrollWidth": 375,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 1
+    },
+    {
+      "view": "grades",
+      "zoom": false,
+      "width": 375,
+      "clientWidth": 360,
+      "scrollWidth": 360,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 1
+    },
+    {
+      "view": "attendance",
+      "zoom": false,
+      "width": 375,
+      "clientWidth": 360,
+      "scrollWidth": 360,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 1,
+      "historyReadOnlyText": true
+    },
+    {
+      "view": "config",
+      "zoom": false,
+      "width": 1366,
+      "clientWidth": 1366,
+      "scrollWidth": 1366,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 1
+    }
+  ],
+  "writes": []
+}

@@ -1,3 +1,4 @@
+import { isRetiredGlobalGradeItem } from '@repo/grade-calculations/assistant-grade-items';
 import { CourseRelations } from '@common/enums/courseRelations';
 import {
   BadRequestException,
@@ -13,7 +14,7 @@ import { Grade } from 'src/entities/grades/grades.entity';
 import { Activity } from 'src/entities/activities/activity.entity';
 import { Enrollment } from 'src/entities/enrollments/enrollments.entity';
 import { GradeSchemeDetail } from 'src/entities/grade-scheme-detail/grade-scheme-detail.entity';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, IsNull, Not, Repository, type FindOptionsWhere } from 'typeorm';
 import { Course } from 'src/entities/courses/courses.entity';
 import { ACTIVITY_ORDER } from '@common/utils/activity-rules';
 import { AuditService } from '../audit/audit.service';
@@ -36,6 +37,35 @@ export class ActivitiesService {
       where: { idCourse },
       lock: { mode: 'pessimistic_write' },
     });
+  }
+
+  private async validateActivityWeight(
+    manager: EntityManager,
+    detail: GradeSchemeDetail,
+    next: { idActivity?: number; countsTowardGrade?: boolean; isActive?: boolean },
+  ) {
+    if (
+      Number(detail.percentage) <= 0 ||
+      (next.isActive !== false && next.countsTowardGrade !== false)
+    )
+      return;
+
+    const siblings = {
+      gradeSchemeDetail: { idGradeSchemeDetail: detail.idGradeSchemeDetail },
+      isActive: true,
+      ...(next.idActivity && { idActivity: Not(next.idActivity) }),
+    };
+    const activities = manager.getRepository(Activity);
+    if (
+      next.isActive === false &&
+      !(await activities.existsBy({ ...siblings, countsTowardGrade: false }))
+    )
+      return;
+    if (await activities.existsBy({ ...siblings, countsTowardGrade: true })) return;
+
+    throw new ConflictException(
+      'Un criterio con solo actividades informativas debe tener ponderación 0%. Ajusta el esquema o añade una actividad que participe en el promedio.',
+    );
   }
 
   private async saveActivity(
@@ -103,11 +133,41 @@ export class ActivitiesService {
     return query.select('activity.name', 'name').getRawMany<{ name: string }>();
   }
 
-  async getAll(): Promise<Activity[]> {
-    return this.activityRepository.find({
-      where: {
+  private readScope(
+    idGradeSchemeDetail?: number,
+    ownerId?: number,
+  ): FindOptionsWhere<Activity> | FindOptionsWhere<Activity>[] {
+    const criteria = idGradeSchemeDetail === undefined ? {} : { idGradeSchemeDetail };
+    if (ownerId === undefined)
+      return idGradeSchemeDetail === undefined
+        ? { isActive: true }
+        : { isActive: true, gradeSchemeDetail: criteria };
+    const assignment = {
+      role: CourseRelations.ASSISTANT,
+      isActive: true,
+      user: { idUser: ownerId, isActive: true },
+    };
+    return [
+      {
         isActive: true,
+        gradeSchemeDetail: { ...criteria, gradeScheme: { assistantEnrollment: assignment } },
       },
+      {
+        isActive: true,
+        gradeSchemeDetail: {
+          ...criteria,
+          gradeScheme: {
+            assistantEnrollment: IsNull(),
+            courses: { isActive: true, enrollments: assignment },
+          },
+        },
+      },
+    ];
+  }
+
+  async getAll(ownerId?: number): Promise<Activity[]> {
+    return this.activityRepository.find({
+      where: this.readScope(undefined, ownerId),
       relations: {
         gradeSchemeDetail: {
           gradeItem: true,
@@ -126,6 +186,15 @@ export class ActivitiesService {
     const write = async (manager: EntityManager) => {
       const enrollments = manager.getRepository(Enrollment);
       const details = manager.getRepository(GradeSchemeDetail);
+      const target = await details.findOne({
+        where: { idGradeSchemeDetail: dto.gradeSchemeDetailId },
+        relations: { gradeScheme: { assistantEnrollment: true } },
+      });
+      const ownerId = target?.gradeScheme.assistantEnrollment?.idEnrollment;
+      if (!ownerId || (imported && ownerId !== imported.enrollmentId))
+        throw new BadRequestException(
+          'El componente de calificación no pertenece a tu configuración como auxiliar',
+        );
       const enrollment = await enrollments.findOne({
         where: {
           user: {
@@ -136,7 +205,7 @@ export class ActivitiesService {
           },
           role: CourseRelations.ASSISTANT,
           isActive: true,
-          ...(imported ? { idEnrollment: imported.enrollmentId } : {}),
+          idEnrollment: ownerId,
         },
         relations: {
           course: true,
@@ -151,6 +220,7 @@ export class ActivitiesService {
       const course = await this.lockCourse(manager, idCourse);
       const detail = await details.findOne({
         lock: { mode: 'pessimistic_read', tables: ['grade_scheme_details'] },
+        relations: { gradeItem: true },
         where: {
           idGradeSchemeDetail: dto.gradeSchemeDetailId,
           gradeScheme: {
@@ -171,6 +241,12 @@ export class ActivitiesService {
       if (detail.isActive === false)
         throw new BadRequestException('El criterio está archivado y no admite nuevas actividades');
 
+      if (detail.gradeItem && isRetiredGlobalGradeItem(detail.gradeItem))
+        throw new BadRequestException(
+          'El tipo de evaluación está retirado y no admite nuevas actividades',
+        );
+
+      await this.validateActivityWeight(manager, detail, dto);
       const activity = manager.getRepository(Activity).create({
         gradeSchemeDetail: detail,
         name: dto.name,
@@ -194,14 +270,9 @@ export class ActivitiesService {
     return imported ? write(imported.manager) : this.activityRepository.manager.transaction(write);
   }
 
-  async getByGradeSchemeDetail(idGradeSchemeDetail: number): Promise<Activity[]> {
+  async getByGradeSchemeDetail(idGradeSchemeDetail: number, ownerId?: number): Promise<Activity[]> {
     return this.activityRepository.find({
-      where: {
-        gradeSchemeDetail: {
-          idGradeSchemeDetail,
-        },
-        isActive: true,
-      },
+      where: this.readScope(idGradeSchemeDetail, ownerId),
       relations: {
         gradeSchemeDetail: {
           gradeItem: true,
@@ -239,7 +310,7 @@ export class ActivitiesService {
       throw new ForbiddenException('Esta actividad no pertenece a una configuración de auxiliar');
     if (assistant.user.idUser !== idUser)
       throw new ForbiddenException('No tienes permisos para gestionar esta actividad');
-    if (!assistant.isActive)
+    if (!assistant.isActive || assistant.role !== CourseRelations.ASSISTANT)
       throw new ForbiddenException('La matrícula del auxiliar no está activa');
     return activity;
   }
@@ -257,7 +328,9 @@ export class ActivitiesService {
       await this.lockCourse(manager, owner.course.idCourse);
       await manager.getRepository(GradeSchemeDetail).findOneOrFail({
         where: { idGradeSchemeDetail: initial.gradeSchemeDetail.idGradeSchemeDetail },
-        lock: { mode: 'pessimistic_read' },
+        lock: {
+          mode: dto?.countsTowardGrade === undefined ? 'pessimistic_read' : 'pessimistic_write',
+        },
       });
       const activity = await this.getActivityForAssistant(
         manager,
@@ -267,7 +340,11 @@ export class ActivitiesService {
         true,
       );
       const before = activityState(activity);
-      if (action !== 'delete' && activity.gradeSchemeDetail.isActive === false)
+      if (
+        action !== 'delete' &&
+        (activity.gradeSchemeDetail.isActive === false ||
+          activity.gradeSchemeDetail.gradeScheme.isActive === false)
+      )
         throw new BadRequestException(
           action === 'update'
             ? 'El criterio está archivado y sus actividades son históricas'
@@ -303,6 +380,8 @@ export class ActivitiesService {
         }
         activity.updatedBy = idUser;
       }
+      if (action !== 'update' || dto?.countsTowardGrade !== undefined)
+        await this.validateActivityWeight(manager, activity.gradeSchemeDetail, activity);
       const context = await manager.getRepository(Enrollment).findOneOrFail({
         where: { idEnrollment: owner.idEnrollment },
         relations: { course: true, semester: true },

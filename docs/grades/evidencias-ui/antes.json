@@ -1,0 +1,106 @@
+[
+  {
+    "view": "config",
+    "dark": false,
+    "scale": 1,
+    "width": 1366,
+    "pageWidth": 1366,
+    "dialogs": [
+      {
+        "name": ":r1:",
+        "width": 900,
+        "scrollWidth": 900
+      }
+    ],
+    "controls": []
+  },
+  {
+    "view": "config",
+    "dark": true,
+    "scale": 1,
+    "width": 768,
+    "pageWidth": 768,
+    "dialogs": [
+      {
+        "name": ":r1:",
+        "width": 704,
+        "scrollWidth": 704
+      }
+    ],
+    "controls": []
+  },
+  {
+    "view": "config",
+    "dark": false,
+    "scale": 1,
+    "width": 375,
+    "pageWidth": 375,
+    "dialogs": [
+      {
+        "name": ":r1:",
+        "width": 311,
+        "scrollWidth": 311
+      }
+    ],
+    "controls": []
+  },
+  {
+    "view": "config",
+    "dark": false,
+    "scale": 2,
+    "width": 683,
+    "pageWidth": 683,
+    "dialogs": [
+      {
+        "name": ":r1:",
+        "width": 619,
+        "scrollWidth": 619
+      }
+    ],
+    "controls": []
+  },
+  {
+    "view": "activity",
+    "dark": true,
+    "scale": 1,
+    "width": 375,
+    "pageWidth": 375,
+    "dialogs": [
+      {
+        "name": ":r1:",
+        "width": 311,
+        "scrollWidth": 311
+      }
+    ],
+    "controls": [
+      {
+        "label": "Participa en el promedio",
+        "disabled": false,
+        "description": null
+      },
+      {
+        "label": "Incluir en informes",
+        "disabled": false,
+        "description": null
+      }
+    ]
+  },
+  {
+    "view": "student",
+    "dark": true,
+    "scale": 1,
+    "width": 375,
+    "pageWidth": 689,
+    "dialogs": [],
+    "controls": []
+  },
+  {
+    "view": "student",
+    "dark": false,
+    "scale": 1,
+    "width": 1366,
+    "pageWidth": 1351,
+    "dialogs": [],
+    "controls": []
+  }
+]

@@ -97,12 +97,12 @@ Crear `apps/backend-nest/.env` usando [`.env.example`](.env.example) como refere
 <summary><strong>📋 Ejemplo mínimo de conexión local</strong></summary>
 
 ```dotenv
-PORT=3001
-FRONTEND_URL=http://localhost:3000
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/aux_system_db
-REDIS_HOST=localhost
-REDIS_PORT=6379
-SEED_DEMO_DATA=false
+PORT=
+FRONTEND_URL=
+DATABASE_URL=
+REDIS_HOST=
+REDIS_PORT=
+SEED_DEMO_DATA=
 ```
 
 Es un **ejemplo parcial**. Deben completarse las demás variables obligatorias (por ejemplo, los secretos JWT y `AUTH_TRANSPORT_KEY`) según el `.env.example`.
@@ -127,6 +127,10 @@ El backend define una compatibilidad temporal para consumidores legacy mediante 
 ## 🗃️ Persistencia y migraciones
 
 El backend utiliza TypeORM y la conexión indicada por `DATABASE_URL`.
+
+Antes de iniciar una versión que incluya GRADE-CONFIG, confirma que la base del entorno tenga aplicadas `GradeConfiguration1796601600000`, `RetireLegacyGradeItems1796601700000` y `AssistantAcademicTools1796601800000`. TypeORM incluye las columnas de los esquemas en la consulta de detalle de matrícula de estudiantes y auxiliares. Si el código llega antes que la migración, el menú «Mis materias» puede cargar y el detalle puede fallar con PostgreSQL `42703`.
+
+Revisa el estado con `migration:show` solo después de confirmar el destino de `DATABASE_URL`. En un clúster local desechable, aplica las migraciones pendientes y comprueba el detalle de una matrícula de cada rol antes de dar la versión por lista.
 
 ```bash
 # Consultar el estado

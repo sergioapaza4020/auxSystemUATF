@@ -7,6 +7,7 @@ interface TableActionsProps {
   loadingEdit?: boolean;
   disabled?: boolean;
   disableEdit?: boolean;
+  editTourTarget?: string;
   deleteLabel?: string;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -18,6 +19,7 @@ export function TableActions({
   loadingEdit,
   disabled,
   disableEdit,
+  editTourTarget,
   onEdit,
   onDelete,
   onRestore,
@@ -28,6 +30,7 @@ export function TableActions({
       {active && onEdit && (
         <TableAction
           intent='edit'
+          data-tour={editTourTarget}
           label='Editar'
           disabled={disableEdit || disabled}
           loading={loadingEdit}

@@ -32,6 +32,10 @@ export class User extends BaseEntity {
   @JoinColumn({ name: 'careers' })
   careers: Career;
 
+  @ManyToOne(() => Career, (career) => career.administrators, { nullable: true })
+  @JoinColumn({ name: 'admin_career_id', foreignKeyConstraintName: 'fk_users_admin_career' })
+  adminCareer: Career | null;
+
   @Column({ unique: true, name: 'email' })
   email: string;
 

@@ -167,6 +167,15 @@ describe('student QR flow', () => {
     expect(mocks.post).not.toHaveBeenCalled();
     expect(browser.sessionStorage.getItem(QR_PENDING_KEY)).toBeNull();
   });
+  it('keeps the consumed fragment available when Strict Mode replays the mount effects', async () => {
+    const h = setup();
+
+    h.replayMountEffects();
+    expect((await settle(h)).phase).toBe('READY');
+    expect(mocks.context).toHaveBeenCalledExactlyOnceWith(7, qrToken(), expect.any(AbortSignal));
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
   it('returns through ordinary login using only a fixed destination and then adopts the token', async () => {
     mocks.user = null;
     mocks.credentials = false;

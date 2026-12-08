@@ -513,9 +513,21 @@ describe('Refresh authentication flow', () => {
     expect(fields.lastUsedAt).toBeInstanceOf(Date);
   });
 
+  it('blocks a stale administrative permission on the global session endpoint', async () => {
+    const access = jwt.sign(
+      { idUser: 99, idSession: 100, roles: ['ADMIN'], permissions: ['sessions.revoke-one'] },
+      { secret: process.env.JWT_ACCESS_SECRET, expiresIn: 900 },
+    );
+    await request(app.getHttpServer())
+      .patch('/api/sessions/revoke/7')
+      .auth(access, { type: 'bearer' })
+      .expect(403);
+    expect(session.isActive).toBe(true);
+  });
+
   it.each([
     { roles: ['SUPERADMIN'], permissions: [] },
-    { roles: ['ADMIN'], permissions: ['sessions.revoke-one'] },
+    { roles: ['SESSION_OPERATOR'], permissions: ['sessions.revoke-one'] },
   ])(
     'allows remote revocation with %j and rejects the exact same access immediately',
     async (claims) => {

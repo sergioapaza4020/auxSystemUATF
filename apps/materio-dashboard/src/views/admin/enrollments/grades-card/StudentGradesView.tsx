@@ -39,6 +39,7 @@ interface StudentGradesViewProps {
   schemeOverview?: ReactNode;
   sectionIds?: { performance: string; grades: string };
   gradesFeedback?: ReactNode;
+  additionalGrades?: ReactNode;
 }
 
 export function StudentGradesView({
@@ -54,6 +55,7 @@ export function StudentGradesView({
   schemeOverview,
   sectionIds,
   gradesFeedback,
+  additionalGrades,
 }: StudentGradesViewProps) {
   const [mode, setMode] = useState<GradeDisplayMode>(DEFAULT_GRADE_DISPLAY_MODE);
   const [ownAttendance, setOwnAttendance] = useState<IStudentAttendance | null>(null);
@@ -103,7 +105,7 @@ export function StudentGradesView({
       attendance: isAttendanceCriterion(detail.gradeItem.name)
         ? (attendanceSummary ?? { totalSessions: 0, percentage: 0 })
         : undefined,
-      activityCount: activities.length,
+      activityCount: activities.filter((activity) => activity.countsTowardGrade !== false).length,
       activityScore: calculateActivitiesAverage(detail.activities, grades),
       directScore: directGrade ? Number(directGrade.score) : null,
     });
@@ -252,6 +254,7 @@ export function StudentGradesView({
               attendanceError={attendanceError}
               mode={mode}
             />
+            {additionalGrades}
           </>
         ))}
     </Stack>

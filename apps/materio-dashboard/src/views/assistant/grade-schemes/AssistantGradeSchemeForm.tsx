@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 
-import { assistantGradeItemLabel, isAssistantGradeItem } from '@repo/grade-calculations/assistant-grade-items';
+import { assistantGradeItemLabel, isRetiredGlobalGradeItem } from '@repo/grade-calculations/assistant-grade-items';
 
 import { Button, Card, CardContent, CardHeader, Grid, TextField } from '@mui/material';
 
@@ -37,7 +37,7 @@ export function AssistantGradeSchemeForm({ idCourse }: AssistantGradeSchemeFormP
 
   const { create } = useAssistantGradeScheme(idCourse);
 
-  const { gradeItems, loading: loadingGradeItems } = useGradeItems();
+  const { gradeItems, loading: loadingGradeItems } = useGradeItems(true, idCourse);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -115,7 +115,7 @@ export function AssistantGradeSchemeForm({ idCourse }: AssistantGradeSchemeFormP
 
             <Grid item xs={12} md={9}>
               <GradeSchemeItemsEditor
-                gradeItems={gradeItems.filter(isAssistantGradeItem)}
+                gradeItems={gradeItems.filter((item) => item.isActive && !isRetiredGlobalGradeItem(item))}
                 getGradeItemLabel={assistantGradeItemLabel}
                 details={form.details}
                 loading={loadingGradeItems}

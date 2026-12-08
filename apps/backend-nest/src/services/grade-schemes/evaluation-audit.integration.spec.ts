@@ -87,6 +87,139 @@ const actorId = 1;
     await database?.close();
   });
 
+  it('isolates contextual types and rejects simultaneous equivalent names', async () => {
+    const { assistant } = services();
+    expect(await assistant.getTypes(actorId, 1, 1)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'Laboratorio' })]),
+    );
+    const items = database.source.getRepository(GradeItem);
+    const global = await items.save({ name: 'Recuperatorio global' });
+    await items.save({
+      name: 'Privado de otro curso',
+      scopeCourseId: 2,
+      scopeSemesterId: 1,
+      normalizedName: 'privado de otro curso',
+    });
+    await items.save({ name: 'Segundo turno', isActive: false });
+    const visible = await assistant.getTypes(actorId, 1, 1);
+    expect(visible.some(({ idGradeItem }) => idGradeItem === global.idGradeItem)).toBe(true);
+    expect(visible.map(({ name }) => name)).not.toContain('Privado de otro curso');
+    expect(visible.map(({ name }) => name)).not.toContain('Segundo turno');
+    await expect(assistant.createType(actorId, 1, ' RECUPERATORIO   GLOBAL ', 1)).rejects.toThrow(
+      'Recuperatorio global ya existe. Puedes seleccionarlo del catálogo.',
+    );
+    const attempts = await Promise.allSettled([
+      assistant.createType(actorId, 1, '  Defensa  oral ', 1),
+      assistant.createType(actorId, 1, 'DEFENSA ORAL', 1),
+    ]);
+    expect(attempts.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(attempts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'rejected',
+          reason: expect.objectContaining({ status: 409 }) as object,
+        }),
+      ]),
+    );
+    const types = await assistant.getTypes(actorId, 1, 1);
+    const custom = types.find(({ normalizedName }) => normalizedName === 'defensa oral')!;
+    expect(custom).toMatchObject({ scopeCourseId: 1, scopeSemesterId: 1 });
+    await expect(assistant.getTypes(actorId, 2, 1)).rejects.toMatchObject({ status: 403 });
+    await expect(assistant.createType(2, 1, 'Proyecto', 1)).rejects.toMatchObject({ status: 403 });
+    await expect(assistant.createType(actorId, 1, 'LaBoRaToRiO', 1)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(
+      await evidence().findBy({ entityType: 'GRADE_ITEM', entityId: String(custom.idGradeItem) }),
+    ).toEqual([expect.objectContaining({ actorId, courseId: 1, semesterId: 1 })]);
+  });
+
+  it('rejects the second write based on the same scheme version', async () => {
+    const { assistant } = services();
+    const scheme = (await assistant.getMyScheme(actorId, 1, 1))!;
+    const dto = {
+      assistantPercentage: scheme.assistantPercentage ?? 20,
+      expectedUpdatedAt: scheme.updatedAt.toISOString(),
+      details: scheme.details.map(({ percentage, gradeItem, order }) => ({
+        percentage,
+        gradeItem,
+        order,
+      })),
+    };
+    const results = await Promise.allSettled([
+      assistant.update(actorId, scheme.idGradeScheme, dto),
+      assistant.update(actorId, scheme.idGradeScheme, dto),
+    ]);
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(results).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'rejected',
+          reason: expect.objectContaining({ status: 409 }) as object,
+        }),
+      ]),
+    );
+  });
+
+  it('keeps numeric informative grades visible and guards participation changes', async () => {
+    const { activities, grades } = services();
+    const weighted = await activities.create(1, actorId, {
+      name: 'Weighted configuration fixture',
+      gradeSchemeDetailId: 1,
+      dueDate: '2026-10-20',
+    });
+    const informative = await activities.create(1, actorId, {
+      name: 'Informative configuration fixture',
+      gradeSchemeDetailId: 1,
+      dueDate: '2026-10-20',
+      countsTowardGrade: false,
+      includeInReport: true,
+    });
+    try {
+      for (const [activityId, score] of [
+        [weighted.idActivity, 80],
+        [informative.idActivity, 92.5],
+      ]) {
+        await grades.create(actorId, {
+          enrollmentId: 2,
+          gradeSchemeDetailId: 1,
+          activityId,
+          score,
+        });
+      }
+      const entries = await grades.getByEnrollment(2, 2);
+      expect(
+        entries.find(({ activity }) => activity?.idActivity === informative.idActivity),
+      ).toMatchObject({ score: '92.50', activity: { countsTowardGrade: false } });
+      const summary = await new EnrollmentsService(
+        database.source.getRepository(Enrollment),
+        {} as UsersService,
+        {} as SemestersService,
+        {} as CoursesService,
+      ).getStudentGradeSummary(actorId, 1);
+      expect(summary.students).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ idEnrollment: 2, totalRaw: 80, assistantContribution: 16 }),
+        ]),
+      );
+      await expect(
+        activities.update(informative.idActivity, actorId, { countsTowardGrade: true }),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        activities.update(informative.idActivity, actorId, { includeInReport: false }),
+      ).resolves.toMatchObject({ includeInReport: false, countsTowardGrade: false });
+    } finally {
+      await database.source.query('DELETE FROM grades WHERE id_activity IN ($1,$2)', [
+        weighted.idActivity,
+        informative.idActivity,
+      ]);
+      await database.source.query('DELETE FROM activities WHERE id_activity IN ($1,$2)', [
+        weighted.idActivity,
+        informative.idActivity,
+      ]);
+    }
+  });
+
   it('keeps the HTTP status and records the authenticated actor and persisted numeric ID', async () => {
     const module = await Test.createTestingModule({
       controllers: [GradeSchemesController],
@@ -139,6 +272,11 @@ const actorId = 1;
       description: 'Private activity description',
       gradeSchemeDetailId: 1,
       publicationDate: '2026-10-10',
+      dueDate: '2026-10-20',
+    });
+    await activities.create(1, actorId, {
+      name: 'Weighted activity for audit fixture',
+      gradeSchemeDetailId: 1,
       dueDate: '2026-10-20',
     });
     const id = activity.idActivity;
@@ -229,6 +367,7 @@ const actorId = 1;
     );
     const notes = database.source.getRepository(Grade);
     const beforeGrades = await notes.find();
+    const gradeEventsBefore = await evidence().countBy({ entityType: 'GRADE' });
     await schemes.update(id, dto('Synthetic weights'), actorId);
     const updateStart = performance.now();
     const updated = await schemes.update(id, dto('Synthetic weights', 70), actorId);
@@ -249,7 +388,7 @@ const actorId = 1;
       },
     ]);
     expect(await notes.find()).toEqual(beforeGrades);
-    expect(await evidence().countBy({ entityType: 'GRADE' })).toBe(0);
+    expect(await evidence().countBy({ entityType: 'GRADE' })).toBe(gradeEventsBefore);
     expect(JSON.stringify(events)).not.toContain('Private description fixture');
     const removed = {
       ...dto('Synthetic weights'),
@@ -302,6 +441,7 @@ const actorId = 1;
     await assistant.update(actorId, 1, {
       ...dto('Assistant weights'),
       assistantPercentage: 25,
+      attendanceEnabled: false,
       details: [{ gradeItem: { idGradeItem: attendanceGradeItemId }, percentage: 100, order: 1 }],
       deactivateDetailIds: [1],
     });
@@ -317,8 +457,8 @@ const actorId = 1;
       courseId: 1,
       semesterId: 1,
       enrollmentId: 1,
-      before: { assistantPercentage: '20' },
-      after: { assistantPercentage: '25' },
+      before: { assistantPercentage: '20', attendanceEnabled: true },
+      after: { assistantPercentage: '25', attendanceEnabled: false },
     });
     expect(events[1].after?.criteria).toContainEqual(
       expect.objectContaining({ detailId: 1, isActive: false }),
@@ -573,5 +713,67 @@ const actorId = 1;
       { action: 'CREATE', before: null, after: { score: '75' } },
       { action: 'UPDATE', before: { score: '75' }, after: { score: '85' } },
     ]);
+  });
+
+  it('creates an informative activity from a shared custom type in the selected semester', async () => {
+    const { assistant, activities } = services();
+    await database.source.query(`
+      INSERT INTO semesters(id_semester,year,semester_number,start_date,end_date)
+        VALUES (80,2030,'I','2030-01-01','2030-06-01');
+      INSERT INTO enrollments(id_enrollment,id_user,id_course,id_semester,role)
+        VALUES (80,1,1,80,'ASSISTANT'), (81,4,1,80,'ASSISTANT');
+    `);
+    const concurrent = await Promise.allSettled([
+      assistant.createType(actorId, 1, 'Proyecto de redes', 80),
+      assistant.createType(4, 1, 'PROYECTO   DE REDES', 81),
+    ]);
+    const winner = concurrent.find((result) => result.status === 'fulfilled');
+    expect(concurrent.filter(({ status }) => status === 'rejected')).toHaveLength(1);
+    if (winner?.status !== 'fulfilled') throw new Error('El tipo compartido debe existir');
+    const custom = winner.value;
+    expect(
+      (await assistant.getTypes(4, 1, 81)).some(
+        ({ idGradeItem }) => idGradeItem === custom.idGradeItem,
+      ),
+    ).toBe(true);
+    expect(
+      (await assistant.getTypes(actorId, 1, 1)).some(
+        ({ idGradeItem }) => idGradeItem === custom.idGradeItem,
+      ),
+    ).toBe(false);
+    await expect(assistant.createType(4, 1, 'Proyecto de redes', 81)).rejects.toMatchObject({
+      status: 409,
+    });
+    const scheme = await assistant.create(
+      actorId,
+      1,
+      {
+        assistantPercentage: 20,
+        details: [
+          { gradeItem: { idGradeItem: database.practicalGradeItemId }, percentage: 100, order: 1 },
+          { gradeItem: { idGradeItem: custom.idGradeItem }, percentage: 0, order: 2 },
+        ],
+      },
+      80,
+    );
+    const criterion = scheme?.details.find(
+      ({ gradeItem }) => gradeItem.idGradeItem === custom.idGradeItem,
+    );
+    if (!criterion) throw new Error('Falta el criterio contextual');
+    const project = await activities.create(1, actorId, {
+      name: 'Proyecto de redes informativo',
+      gradeSchemeDetailId: criterion.idGradeSchemeDetail,
+      dueDate: '2030-04-01',
+      countsTowardGrade: false,
+      includeInReport: false,
+    });
+    expect(project).toMatchObject({ countsTowardGrade: false, includeInReport: false });
+    await expect(
+      activities.create(1, 4, {
+        name: 'Proyecto ajeno',
+        gradeSchemeDetailId: criterion.idGradeSchemeDetail,
+        dueDate: '2030-04-01',
+      }),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });

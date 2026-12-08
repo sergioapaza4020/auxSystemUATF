@@ -1,5 +1,8 @@
-// Build-time configuration only. Never infer a public mobile URL from the browser origin.
-export function attendanceQrOrigin(value = process.env.NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN): string | null {
+// Both are explicit administrator-controlled build-time settings, never browser/request origins.
+// An invalid dedicated setting fails closed instead of falling back to another host.
+export function attendanceQrOrigin(
+  value = process.env.NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN?.trim() || process.env.NEXT_PUBLIC_APP_URL?.trim(),
+): string | null {
   if (!value) return null;
 
   try {

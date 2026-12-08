@@ -33,4 +33,10 @@ export class GradeScheme extends BaseEntity {
     nullable: true,
   })
   assistantPercentage: number | null;
+
+  @Column({ name: 'attendance_enabled', default: true })
+  attendanceEnabled: boolean;
+
+  @Column({ name: 'practices_enabled', default: true })
+  practicesEnabled: boolean;
 }

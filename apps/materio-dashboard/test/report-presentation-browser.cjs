@@ -237,7 +237,17 @@ async function main() {
       ]) {
         await selectSection(id, title);
       }
-      assert.ok(await evalPage(`Math.abs(${nav}.getBoundingClientRect().top) < 2`));
+      await wait(`(() => {
+        const bar = ${nav};
+        let parent = bar.parentElement;
+        while (parent && parent !== document.scrollingElement) {
+          if (/^(auto|scroll|overlay)$/.test(getComputedStyle(parent).overflowY)) break;
+          parent = parent.parentElement;
+        }
+        const top = parent && parent !== document.scrollingElement
+          ? parent.getBoundingClientRect().top + parent.clientTop : 0;
+        return Math.abs(bar.getBoundingClientRect().top - top) < 2;
+      })()`);
       assert.equal(await evalPage(`${nav}.querySelectorAll('button.MuiButton-containedPrimary').length`), 1);
       if ((width === 1366 && !dark) || (width === 375 && dark)) {
         const { data } = await send('Page.captureScreenshot', { format: 'png' });

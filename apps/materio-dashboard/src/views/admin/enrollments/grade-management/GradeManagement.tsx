@@ -72,9 +72,7 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
 
   const canRead = hasPermission(user, 'grade.get-by-enrollment');
 
-  const canEdit = hasPermission(user, 'grade.create') && hasPermission(user, 'grade.update');
-
-  const canManageActivities = hasPermission(user, 'activity.create');
+  const canEditGrades = hasPermission(user, 'grade.create') && hasPermission(user, 'grade.update');
 
   const grades = useGradeMatrix(
     idEnrollment,
@@ -106,6 +104,9 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
   const backUrl = `/dashboard/enrollments/${idEnrollment}`;
 
   const matrix = grades.matrix;
+  const practicesDisabled = matrix?.detail?.registrationDisabled === true;
+  const canEdit = canEditGrades && !practicesDisabled;
+  const canManageActivities = hasPermission(user, 'activity.create') && !practicesDisabled;
 
   const filteredStudents = matrix?.students ?? [];
 
@@ -121,7 +122,10 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
     mode === 'activity' ? (selectedActivity ? [selectedActivity] : []) : (matrix?.activities ?? []);
 
   const resultActivityIds = useMemo(
-    () => matrix?.activities.map((activity) => activity.idActivity) ?? [],
+    () =>
+      matrix?.activities
+        .filter((activity) => activity.countsTowardGrade !== false)
+        .map((activity) => activity.idActivity) ?? [],
 
     [matrix?.activities],
   );
@@ -341,7 +345,12 @@ export function GradeManagement({ idEnrollment }: { idEnrollment: number }) {
           </ToggleButtonGroup>
         </Stack>
 
-        {!canEdit && (
+        {practicesDisabled && (
+          <Alert severity='info' sx={{ mb: 2, color: 'text.primary' }}>
+            Registro de prácticas no habilitado para esta materia. Puedes consultar las notas existentes.
+          </Alert>
+        )}
+        {!canEditGrades && (
           <Alert severity='info' sx={{ mb: 2 }}>
             Puedes consultar la planilla. Para editar se requieren los permisos de creación y actualización de notas.
           </Alert>

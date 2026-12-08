@@ -29,9 +29,12 @@ export function TourRun({ id, onFinish, screen }: TourRunProps) {
     let interrupted = false;
 
     const protectedScreen =
-      id === 'assistant-course-configuration'
-        ? screen?.closest<HTMLElement>('[role="dialog"]')
-        : id === 'assistant-grades' || id === 'assistant-attendance' || id === 'assistant-reports'
+      id === 'assistant-course-configuration' || id === 'admin-roles-permissions'
+        ? (screen?.closest<HTMLElement>('[role="dialog"]') ?? screen)
+        : id === 'assistant-grades' ||
+            id === 'assistant-attendance' ||
+            id === 'assistant-reports' ||
+            id === 'admin-bulk-import'
           ? screen
           : undefined;
 

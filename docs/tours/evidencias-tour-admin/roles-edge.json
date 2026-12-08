@@ -1,0 +1,23 @@
+{
+  "list": [
+    "admin-roles-heading",
+    "admin-roles-table",
+    "admin-roles-search",
+    "admin-roles-manage",
+    ""
+  ],
+  "modal": [
+    "admin-roles-heading",
+    "admin-roles-permissions",
+    "admin-roles-save",
+    ""
+  ],
+  "partial": [
+    "admin-roles-heading",
+    "admin-roles-table",
+    "admin-roles-search",
+    ""
+  ],
+  "writesDuringTour": [],
+  "operationsOutsideTour": [["PUT", "/api/roles/10"]]
+}

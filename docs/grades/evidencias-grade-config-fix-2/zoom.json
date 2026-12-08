@@ -1,0 +1,21 @@
+{
+  "views": [
+    {
+      "view": "config",
+      "width": 683,
+      "scrollWidth": 683,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 2,
+      "tourSteps": 6
+    },
+    {
+      "view": "grades",
+      "width": 683,
+      "scrollWidth": 675,
+      "title": "SIGAD U.A.T.F.",
+      "devicePixelRatio": 2,
+      "tourSteps": 6
+    }
+  ],
+  "writes": []
+}

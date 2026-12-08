@@ -5,6 +5,7 @@ import { ChipList, StatusChip, TableActions } from '@/components/table';
 
 interface RoleRowProps {
   role: IRole;
+  guideEdit?: boolean;
   loadingEdit?: boolean;
   disableEdit?: boolean;
   onEdit: (role: IRole) => void;
@@ -12,7 +13,15 @@ interface RoleRowProps {
   onRestore: (role: IRole) => void;
 }
 
-export function RoleRow({ role, loadingEdit = false, disableEdit = false, onEdit, onDelete, onRestore }: RoleRowProps) {
+export function RoleRow({
+  role,
+  guideEdit,
+  loadingEdit = false,
+  disableEdit = false,
+  onEdit,
+  onDelete,
+  onRestore,
+}: RoleRowProps) {
   return (
     <TableRow hover>
       <TableCell>{role.name}</TableCell>
@@ -34,6 +43,7 @@ export function RoleRow({ role, loadingEdit = false, disableEdit = false, onEdit
       <TableCell align='center'>
         <TableActions
           active={role.isActive}
+          editTourTarget={guideEdit ? 'admin-roles-manage' : undefined}
           loadingEdit={loadingEdit}
           disabled={loadingEdit}
           disableEdit={disableEdit}

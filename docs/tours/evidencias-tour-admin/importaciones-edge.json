@@ -1,0 +1,134 @@
+{
+  "browser": "Edg/158.0.4370.61",
+  "initial": [
+    "admin-import-heading",
+    "admin-import-stages",
+    "admin-import-operation",
+    "admin-import-template",
+    "admin-import-instructions",
+    "admin-import-file",
+    "admin-import-validate",
+    ""
+  ],
+  "rejected": [
+    "admin-import-heading",
+    "admin-import-stages",
+    "admin-import-issues",
+    ""
+  ],
+  "reviewed": [
+    "admin-import-heading",
+    "admin-import-stages",
+    "admin-import-review",
+    "admin-import-confirm",
+    ""
+  ],
+  "completed": [
+    "admin-import-heading",
+    "admin-import-stages",
+    "admin-import-result",
+    ""
+  ],
+  "matrix": {
+    "career": [
+      "admin-import-heading",
+      "admin-import-stages",
+      "admin-import-operation",
+      "admin-import-template",
+      "admin-import-instructions",
+      "admin-import-file",
+      "admin-import-validate",
+      ""
+    ],
+    "enrollment": [
+      "admin-import-heading",
+      "admin-import-stages",
+      "admin-import-operation",
+      "admin-import-template",
+      "admin-import-instructions",
+      "admin-import-file",
+      "admin-import-validate",
+      ""
+    ],
+    "zoom": [
+      "admin-import-heading",
+      "admin-import-stages",
+      "admin-import-operation",
+      "admin-import-template",
+      "admin-import-instructions",
+      "admin-import-file",
+      "admin-import-validate",
+      ""
+    ]
+  },
+  "catalog": [
+    "admin-roles-heading",
+    "admin-permissions-catalog",
+    "admin-permissions-filter",
+    ""
+  ],
+  "regression": {
+    "home": [
+      "",
+      "home-heading",
+      "home-sidebar",
+      "home-my-subjects",
+      "home-subject-card",
+      "home-profile",
+      "screen-help"
+    ],
+    "student-course": [
+      "student-course-heading",
+      "student-course-attendance",
+      "student-course-navigation",
+      ""
+    ],
+    "assistant-course": [
+      "assistant-course-heading",
+      "assistant-course-information",
+      "assistant-course-students",
+      "assistant-course-grades",
+      "assistant-course-attendance",
+      "assistant-course-configure",
+      ""
+    ],
+    "assistant-course-configuration": [
+      "assistant-configuration-heading",
+      "assistant-configuration-scheme",
+      "assistant-course-academic-tools",
+      "assistant-configuration-criteria",
+      "assistant-configuration-weights",
+      "assistant-configuration-save",
+      ""
+    ],
+    "assistant-grades": [
+      "assistant-grades-heading",
+      "assistant-grades-scale",
+      ""
+    ],
+    "assistant-attendance": [
+      "assistant-attendance-heading",
+      "assistant-attendance-recent",
+      "assistant-attendance-create",
+      ""
+    ],
+    "assistant-reports": [
+      "assistant-reports-heading",
+      "assistant-reports-context",
+      "assistant-reports-sections",
+      "assistant-reports-fields",
+      "assistant-reports-document-status",
+      "assistant-reports-save",
+      "assistant-reports-docx",
+      "assistant-reports-zip",
+      ""
+    ]
+  },
+  "operationsOutsideTour": [
+    ["POST", "/api/users/import/preview"],
+    ["POST", "/api/users/import/preview"],
+    ["POST", "/api/users/import/preview"],
+    ["POST", "/api/users/import/fixture/confirm"]
+  ],
+  "writesDuringTours": []
+}

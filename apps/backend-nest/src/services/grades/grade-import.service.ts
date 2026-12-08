@@ -74,7 +74,12 @@ export class GradeImportService {
       .filter(
         ({ gradeItem }) =>
           !isAttendanceCriterion(gradeItem.name) &&
-          assistantGradeItemLabel(gradeItem.name) !== 'Asistencia',
+          assistantGradeItemLabel(gradeItem.name) !== 'Asistencia' &&
+          !(
+            scheme.practicesEnabled === false &&
+            gradeItem.scopeCourseId == null &&
+            gradeItem.name === 'Prácticas'
+          ),
       )
       .map((detail) => ({ id: detail.idGradeSchemeDetail, name: detail.gradeItem.name }));
     const [activities, students]: [Activity[], Enrollment[]] = await Promise.all([

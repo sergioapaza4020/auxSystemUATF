@@ -148,7 +148,7 @@ export const tours = {
     ],
   },
   'assistant-course-configuration': {
-    version: 1,
+    version: 4,
     route: enrollmentOverview,
     requiredTarget: 'assistant-configuration-heading',
     steps: [
@@ -165,16 +165,24 @@ export const tours = {
         side: 'bottom',
       },
       {
+        targets: ['assistant-course-academic-tools'],
+        title: 'Herramientas de la materia',
+        description:
+          'Habilita el registro de asistencia y prácticas según la materia. Estas opciones son independientes de la ponderación y los informes.',
+        side: 'bottom',
+      },
+      {
         targets: ['assistant-configuration-criteria'],
         title: 'Criterios de evaluación',
-        description: 'En Elementos del esquema puedes revisar o seleccionar los criterios disponibles.',
+        description:
+          'Busca y selecciona un tipo del catálogo. Los tipos seleccionados aparecen debajo con su ponderación.',
         side: 'top',
       },
       {
         targets: ['assistant-configuration-weights'],
         title: 'Porcentajes y ponderaciones',
         description:
-          'Porcentaje del auxiliar indica su aporte a la nota final. Los porcentajes de cada criterio reparten ese aporte.',
+          'Porcentaje del auxiliar indica su aporte a la nota final. Asigna 0% a los criterios con solo actividades informativas.',
         side: 'bottom',
       },
       {
@@ -191,7 +199,7 @@ export const tours = {
     ],
   },
   'assistant-grades': {
-    version: 1,
+    version: 3,
     route: /^\/dashboard\/enrollments\/\d+\/grades\/?$/,
     requiredTarget: 'assistant-grades-heading',
     steps: [
@@ -204,7 +212,8 @@ export const tours = {
       {
         targets: ['assistant-grades-activity', 'assistant-grades-criteria'],
         title: 'Seleccionar criterio o actividad',
-        description: 'Elige un criterio. En la vista Por actividad puedes consultar una actividad a la vez.',
+        description:
+          'Elige un criterio. Si el registro de prácticas está deshabilitado, puedes consultar sus notas existentes.',
         side: 'bottom',
       },
       {
@@ -217,7 +226,8 @@ export const tours = {
         targets: ['assistant-grades-input'],
         repeatedTarget: true,
         title: 'Registrar notas',
-        description: 'Usa las celdas habilitadas para registrar una nota por estudiante y actividad.',
+        description:
+          'Registra una nota por estudiante y actividad. Las actividades informativas quedan fuera del promedio del criterio.',
         side: 'top',
       },
       {
@@ -299,7 +309,7 @@ export const tours = {
     ],
   },
   'assistant-reports': {
-    version: 1,
+    version: 2,
     route: /^\/dashboard\/enrollments\/\d+\/reports\/?$/,
     requiredTarget: 'assistant-reports-heading',
     steps: [
@@ -318,7 +328,8 @@ export const tours = {
       {
         targets: ['assistant-reports-sections'],
         title: 'Secciones del informe',
-        description: 'Desde aquí puedes ir a los datos, horarios, sesiones y documentos.',
+        description:
+          'Revisa los datos, horarios, sesiones y documentos. El detalle de prácticas usa las actividades habilitadas para informes.',
         side: 'bottom',
       },
       {
@@ -366,6 +377,124 @@ export const tours = {
       {
         title: 'Ya conoces Generación de informes',
         description: 'Puedes repasar cómo preparar, guardar y descargar tus documentos desde Ayuda.',
+      },
+    ],
+  },
+  'admin-roles-permissions': {
+    version: 1,
+    route: /^\/dashboard\/super-admin\/(?:roles|permissions)\/?$/,
+    requiredTarget: 'admin-roles-heading',
+    steps: [
+      {
+        targets: ['admin-roles-heading'],
+        title: 'Gestión de roles y permisos',
+        description: 'Un rol reúne las autorizaciones que determinan qué puede hacer un usuario.',
+      },
+      {
+        targets: ['admin-roles-table'],
+        title: 'Roles del sistema',
+        description: 'Consulta los roles, su estado y los permisos asociados.',
+      },
+      {
+        targets: ['admin-permissions-catalog'],
+        title: 'Catálogo de permisos',
+        description: 'Consulta las claves, su grupo y estado. La asignación de accesos se revisa desde Roles.',
+      },
+      {
+        targets: ['admin-permissions-filter'],
+        title: 'Filtrar permisos',
+        description: 'Puedes buscar por clave o descripción y filtrar por estado o grupo.',
+      },
+      {
+        targets: ['admin-roles-search'],
+        title: 'Buscar roles',
+        description: 'Usa Buscar rol y el filtro Estado para localizar un registro.',
+      },
+      {
+        targets: ['admin-roles-manage'],
+        repeatedTarget: true,
+        title: 'Configuración del rol',
+        description:
+          'Usa las acciones disponibles para abrir el formulario de un rol y consultar o editar su configuración.',
+      },
+      {
+        targets: ['admin-roles-permissions'],
+        title: 'Permisos disponibles',
+        description: 'Revisa las autorizaciones. Cambiar una selección puede afectar a quienes tienen asignado el rol.',
+      },
+      {
+        targets: ['admin-roles-save'],
+        title: 'Aplicar cambios',
+        description:
+          'Revisa los permisos y usa Editar o Guardar cuando quieras aplicar los cambios de forma explícita.',
+      },
+      {
+        title: 'Ya conoces Roles y permisos',
+        description: 'Revisa el alcance de cada autorización antes de cambiarla. Puedes repetir la guía desde Ayuda.',
+      },
+    ],
+  },
+  'admin-bulk-import': {
+    version: 1,
+    route: /^\/dashboard\/(?:super-admin\/users|admin\/careers\/\d+\/students|enrollments\/\d+\/students)\/import\/?$/,
+    requiredTarget: 'admin-import-heading',
+    steps: [
+      {
+        targets: ['admin-import-heading'],
+        title: 'Importaciones masivas',
+        description:
+          'Esta pantalla permite preparar, revisar y confirmar un archivo para registrar varios datos a la vez.',
+      },
+      {
+        targets: ['admin-import-stages'],
+        title: 'Etapas de la importación',
+        description: 'El indicador muestra la preparación, la revisión y el resultado de la operación.',
+      },
+      {
+        targets: ['admin-import-operation'],
+        title: 'Tipo y destino',
+        description: 'Comprueba el rol o el destino que aparece en esta pantalla antes de preparar el archivo.',
+      },
+      {
+        targets: ['admin-import-template'],
+        title: 'Plantilla de importación',
+        description: 'La plantilla de esta operación incluye las columnas que requiere el archivo.',
+      },
+      {
+        targets: ['admin-import-instructions'],
+        title: 'Preparar los datos',
+        description:
+          'Revisa las instrucciones para saber qué datos son obligatorios y qué registros se pueden procesar.',
+      },
+      {
+        targets: ['admin-import-file'],
+        title: 'Seleccionar archivo',
+        description: 'Selecciona el archivo Excel que quieras revisar. Elegirlo deja el archivo listo para validar.',
+      },
+      {
+        targets: ['admin-import-review', 'admin-import-validate'],
+        title: 'Revisar los datos',
+        description: 'Revisar archivo valida las filas. Comprueba el resultado antes de confirmar.',
+      },
+      {
+        targets: ['admin-import-issues'],
+        title: 'Corregir observaciones',
+        description: 'Corrige las filas con errores en el archivo y vuelve a revisarlo fuera de la guía.',
+      },
+      {
+        targets: ['admin-import-confirm'],
+        title: 'Confirmar importación',
+        description: 'Cuando la revisión permita continuar, este botón abre la confirmación explícita.',
+      },
+      {
+        targets: ['admin-import-result'],
+        title: 'Resultado de la importación',
+        description: 'Consulta el estado y los recuentos de la operación que ya ejecutaste.',
+      },
+      {
+        title: 'De la revisión al resultado',
+        description:
+          'Tras revisar el archivo, confirma solo si los datos son correctos. El resultado aparecerá después de procesarlo.',
       },
     ],
   },

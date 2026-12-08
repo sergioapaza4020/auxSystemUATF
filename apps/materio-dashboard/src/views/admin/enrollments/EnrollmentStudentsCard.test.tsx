@@ -112,6 +112,22 @@ function find(
 }
 
 describe('Student grade table', () => {
+  it('disables attendance registration and preserves the authorized history and grades', () => {
+    const { tree, html } = harness({
+      attendanceDisabled: true,
+      canReadAttendanceHistory: true,
+      guideAttendance: true,
+      onManageGrades: vi.fn(),
+    }).render();
+
+    const takeAttendance = find(tree, (node) => node.type === Button && node.props.children === 'Tomar asistencia');
+
+    expect(takeAttendance[0].props.disabled).toBe(true);
+    expect(takeAttendance[0].props['data-tour']).toBeUndefined();
+    expect(html).toContain('Control de asistencia no habilitado para esta materia.');
+    expect(html).toContain('Ver historial de asistencia');
+    expect(html).toContain('Gestionar calificaciones');
+  });
   it('marks only the roster results in populated and empty states', () => {
     for (const rows of [students, []]) {
       const { tree } = harness({ students: rows, guideRoster: true }).render();

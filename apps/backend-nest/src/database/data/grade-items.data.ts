@@ -3,19 +3,10 @@ import { DeepPartial } from 'typeorm';
 
 export const gradeItemsData: DeepPartial<GradeItem>[] = [
   {
-    name: 'Parciales',
-  },
-  {
     name: 'Prácticas',
   },
   {
     name: 'Laboratorio',
-  },
-  {
-    name: 'Examen final',
-  },
-  {
-    name: 'Segundo turno',
   },
 
   {

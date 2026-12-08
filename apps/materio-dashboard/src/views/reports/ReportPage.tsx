@@ -488,8 +488,8 @@ function ReportEditor({ initial, reload }: { initial: ReportWorkspace; reload: (
           onChange={(value) => edit('deliveryDate', value || null)}
           fullWidth
         />
-        {textField('recipient', 'Destinatario institucional', 250, false)}
-        {textField('recipientTitle', 'Cargo y unidad del destinatario', 250, false)}
+        {textField('recipient', 'Destinatario de la carta', 250, false)}
+        {textField('recipientTitle', 'Cargo del destinatario de la carta', 250, false)}
         {academic.presentationRecipient && !data.fields.recipient?.trim() && !data.fields.recipientTitle?.trim() && (
           <Typography variant='body2'>
             Destinatario del catálogo académico {academic.presentationRecipient.name} ·{' '}

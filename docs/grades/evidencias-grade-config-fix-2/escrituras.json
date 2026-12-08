@@ -1,0 +1,19 @@
+{
+  "views": [
+    "Reused Laboratorio, saved and reopened scheme, created and graded an informational activity"
+  ],
+  "writes": [
+    {
+      "method": "PUT",
+      "url": "http://127.0.0.1:3001/api/assistant-grade-schemes/1"
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:3001/api/activities/course/1"
+    },
+    {
+      "method": "PATCH",
+      "url": "http://127.0.0.1:3001/api/grades/bulk/1"
+    }
+  ]
+}

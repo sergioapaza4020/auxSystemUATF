@@ -127,6 +127,8 @@ export function GradePlanTable(props: GradePlanTableProps) {
                   <Stack spacing={0.3} alignItems='center'>
                     <Typography variant='body2' fontWeight={600}>
                       {activity.name}
+                      {activity.countsTowardGrade === false && <br />}
+                      {activity.countsTowardGrade === false && 'No cuenta para el promedio'}
                     </Typography>
                     <Typography variant='caption' color='text.secondary'>
                       <i className='ri-calendar-line' /> {formatGradeDeadline(activity.dueDate)}

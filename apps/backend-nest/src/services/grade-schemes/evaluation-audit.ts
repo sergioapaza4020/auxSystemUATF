@@ -43,6 +43,10 @@ export function schemeState(scheme: GradeScheme) {
     ...evaluationName(scheme.name ?? ''),
     descriptionDigest: evaluationDigest(scheme.description),
     assistantPercentage: scheme.assistantPercentage ?? null,
+    ...(scheme.assistantEnrollment && {
+      attendanceEnabled: scheme.attendanceEnabled ?? true,
+      practicesEnabled: scheme.practicesEnabled ?? true,
+    }),
     isActive: scheme.isActive ?? true,
     courseIds: (scheme.courses ?? []).map(({ idCourse }) => idCourse),
     criteria: (scheme.details ?? []).map((detail) => ({

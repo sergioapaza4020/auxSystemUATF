@@ -50,6 +50,8 @@ function Profile({ user }: { user: ICurrentUser }) {
               </Typography>
               <Grid container spacing={3}>
                 {[
+                  ['Nombre(s)', user.name],
+                  ['Apellido(s)', user.lastname],
                   ['Nombre de usuario', user.username],
                   ['Cédula de identidad (CI)', user.ci],
                   ['Registro Universitario (RU)', user.ru],

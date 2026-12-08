@@ -29,9 +29,6 @@
 
 ---
 
-> [!NOTE]
-> **Estado:** proyecto en desarrollo y validación. La presencia de una funcionalidad en el código no implica que esté habilitada o certificada para producción.
-
 ## ✨ Funcionalidades
 
 | Área | Capacidades |
@@ -102,7 +99,7 @@ Los paquetes bajo `packages/` comparten lógica entre las aplicaciones; la insta
 ### 2. Clonar e instalar
 
 ```bash
-git clone <URL_DE_TU_REPOSITORIO>
+git clone https://github.com/sergioapaza4020/auxSystemUATF.git
 cd auxSystemUATF
 pnpm install
 ```
@@ -141,7 +138,6 @@ pnpm dev
 | :--- | :--- |
 | 🌐 Interfaz | http://localhost:3000 |
 | ⚙️ API | http://localhost:3001/api |
-| 📖 Swagger UI | http://localhost:3001/api |
 
 **Importante:** Swagger UI comparte la ruta base `/api` en la configuración actual; las rutas REST utilizan también ese prefijo.
 
@@ -173,7 +169,7 @@ Estas herramientas se encuentran en el directorio [`tools/test-data/`](tools/tes
 tools/
 └── test-data/
     ├── requirements.txt
-    ├── <script-generador>.py
+    ├── generate_users.py
     ├── .venv/                   # Entorno virtual local
     └── output/                  # Archivos generados
 ```
@@ -399,12 +395,6 @@ Algunas suites requieren bases de datos temporales, Redis u otros servicios. El 
 
 </details>
 
-## 🔄 Integración y entrega continua
-
-Se prevé migrar la automatización de calidad y publicación a **GitLab CI/CD**. La configuración definitiva de `.gitlab-ci.yml` y sus variables protegidas debe crearse y verificarse antes de considerar el pipeline operativo.
-
-Las comprobaciones esperadas son instalación con lockfile, lint, pruebas y compilación. La gestión de versiones puede apoyarse en Conventional Commits y Semantic Release **una vez adaptada su configuración a GitLab**.
-
 ## 🔐 Seguridad
 
 - La API aplica autenticación, autorización y validación de permisos.
@@ -426,10 +416,6 @@ Las comprobaciones esperadas son instalación con lockfile, lint, pruebas y comp
 ## 🎓 Contexto y uso
 
 Proyecto desarrollado para apoyar los procesos académicos de auxiliares de docencia en Ingeniería de Sistemas de la **Universidad Autónoma Tomás Frías (UATF)**, Bolivia.
-
-### Licencias
-
-El backend declara `UNLICENSED` y el paquete frontend declara `Commercial`. Las licencias de componentes y dependencias, incluido Materio, deben revisarse antes de redistribuir el proyecto. Este README no otorga por sí mismo una licencia de uso adicional.
 
 ---
 

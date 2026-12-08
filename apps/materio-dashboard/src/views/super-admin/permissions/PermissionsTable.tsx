@@ -30,6 +30,7 @@ import {
 import { deactivatePermission, getPermissions, reactivatePermission } from '@/api/permissions.service';
 import type { HeadCell } from '@/components/table';
 import { LoadingTable } from '@/components/skeletons/table/LoadingTable';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { useAuth } from '@/hooks/useAuth';
 import { hasPermission } from '@/utils/hasPermission';
 import { useAdministrativeCatalog } from '@/hooks/catalogs/useAdministrativeCatalog';
@@ -109,17 +110,22 @@ export function PermissionsTable() {
   return (
     <Stack spacing={3}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent='space-between' spacing={2}>
-        <Typography variant='h4' component='h1'>
+        <Typography variant='h4' component='h1' data-tour='admin-roles-heading'>
           Catálogo de permisos
         </Typography>
       </Stack>
+      {!catalog.loading && !catalog.error && !catalog.busy && <TourLauncher id='admin-roles-permissions' />}
       <Alert severity='info'>
         Aquí se mantiene el catálogo. La asignación de permisos se realiza en Roles. Las claves existentes no se
         renombran.
       </Alert>
       {catalog.mutationError && <Alert severity='error'>{catalog.mutationError}</Alert>}
       {catalog.busy && <LinearProgress aria-label='Guardando cambios' />}
-      <DataTableSurface variant='outlined' sx={{ overflow: 'hidden', borderRadius: 2 }}>
+      <DataTableSurface
+        data-tour='admin-permissions-catalog'
+        variant='outlined'
+        sx={{ overflow: 'hidden', borderRadius: 2 }}
+      >
         <CatalogToolbar
           search={search}
           searchLabel='Buscar clave o descripción'
@@ -139,6 +145,7 @@ export function PermissionsTable() {
             select
             fullWidth
             size='small'
+            data-tour='admin-permissions-filter'
             label='Grupo / prefijo'
             value={prefix}
             onChange={(event) => {

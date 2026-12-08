@@ -16,6 +16,11 @@ import { ConflictException } from '@nestjs/common';
 import { SessionRevokeReasons } from '@common/enums/sessionRevokeReasons';
 import { SessionQueryDto } from 'src/dtos/sessions/session-query.dto';
 import { normalizeIp } from '@common/utils/normalize-ip';
+import type { JwtPayload } from '@common/types/jwt-payload.type';
+import {
+  assertManagedMember,
+  requireAdministrativeCareer,
+} from '@common/utils/career-administration-scope';
 
 @Injectable()
 export class SessionsService {
@@ -277,12 +282,29 @@ export class SessionsService {
   async revokeSessionById(
     idSession: number,
     revokedBy?: Pick<User, 'idUser'>,
+    administrator?: JwtPayload,
   ): Promise<UserSession> {
     return this.sessionRepository.manager.transaction(async (manager) => {
+      const idCareer = administrator
+        ? await requireAdministrativeCareer(manager, administrator)
+        : undefined;
       const repository = manager.getRepository(UserSession);
+      if (idCareer !== undefined) {
+        const target = await repository.findOne({
+          where: { idSession },
+          relations: { user: true },
+        });
+        if (!target) throw new NotFoundException('No encontramos la sesión solicitada.');
+        await assertManagedMember(manager, idCareer, target.user.idUser);
+        await manager.getRepository(User).findOne({
+          where: { idUser: target.user.idUser },
+          lock: { mode: 'pessimistic_write' },
+        });
+      }
       await repository.findOne({ where: { idSession }, lock: { mode: 'pessimistic_write' } });
       const session = await repository.findOne({ where: { idSession }, relations: ['user'] });
       if (!session) throw new NotFoundException('No encontramos la sesión solicitada.');
+      if (idCareer !== undefined) await assertManagedMember(manager, idCareer, session.user.idUser);
       if (!session.isActive) return session;
       session.isActive = false;
       session.revokedAt = new Date();

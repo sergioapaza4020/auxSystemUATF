@@ -463,6 +463,9 @@ export class GradesService {
       );
     if (!detail) return matrix;
     matrix.detail = {
+      ...(scheme.practicesEnabled === false &&
+        detail.gradeItem.scopeCourseId == null &&
+        detail.gradeItem.name === 'Prácticas' && { registrationDisabled: true }),
       idGradeSchemeDetail: detail.idGradeSchemeDetail,
       name: detail.gradeItem.name,
       percentage: Number(detail.percentage),
@@ -480,6 +483,8 @@ export class GradesService {
           dueDate: true,
           description: true,
           publicationDate: true,
+          countsTowardGrade: true,
+          includeInReport: true,
         },
         order: ACTIVITY_ORDER,
       }),
@@ -506,6 +511,8 @@ export class GradesService {
       dueDate: activity.dueDate,
       description: activity.description ?? null,
       publicationDate: activity.publicationDate,
+      countsTowardGrade: activity.countsTowardGrade,
+      includeInReport: activity.includeInReport,
     }));
     matrix.students = students.map((student) => ({
       idEnrollment: student.idEnrollment,

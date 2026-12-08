@@ -20,6 +20,27 @@ export function parseQrFragment(hash: string) {
   return entries.length === 1 && entries[0][0] === 't' ? parseQrToken(entries[0][1]) : null;
 }
 
+export function parseScannedAttendanceQr(value: string, currentOrigin: string, configuredOrigin: string | null) {
+  if (value.length > 1024) return null;
+
+  try {
+    const url = new URL(value);
+
+    if (
+      (url.origin !== currentOrigin && url.origin !== configuredOrigin) ||
+      url.username ||
+      url.password ||
+      url.pathname !== '/attendance/qr' ||
+      url.search
+    )
+      return null;
+
+    return parseQrFragment(url.hash);
+  } catch {
+    return null;
+  }
+}
+
 export function clearPendingQr() {
   try {
     window.sessionStorage.removeItem(QR_PENDING_KEY);

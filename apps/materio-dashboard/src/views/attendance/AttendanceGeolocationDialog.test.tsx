@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Alert, Button, Dialog, TextField } from '@mui/material';
 
 import { AttendanceGeolocationDialog, AttendanceMap } from './AttendanceGeolocationDialog';
+import { AttendanceStartTimeField } from './AttendanceStartTimeField';
 import type { AttendanceGeolocationMapProps } from './AttendanceGeolocationMap';
 import type { IAttendanceSession } from '@/interfaces/attendances/attendance.interface';
 import { elements, hookHarness } from '@/test-utils/hook-harness';
@@ -152,6 +153,31 @@ describe('assistant GEO configuration', () => {
     expect(mocks.activate).not.toHaveBeenCalled();
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
+  it.each(['GEOLOCATION', 'GEOLOCATION_QR'] as const)('schedules %s on its existing date', async (mode) => {
+    const h = setup({ ...session(), mode, date: '2026-10-28', startsAt: null, endsAt: null });
+
+    const fields = () =>
+      elements<React.ComponentProps<typeof TextField>>(h.render(), TextField).map((item) => item.props);
+
+    const clock = elements<React.ComponentProps<typeof AttendanceStartTimeField>>(
+      h.render(),
+      AttendanceStartTimeField,
+    )[0].props;
+
+    expect(fields().some((field) => field.type === 'date' || field.type === 'datetime-local')).toBe(false);
+    expect(clock).toMatchObject({ date: '2026-10-28', value: '', disabled: false });
+    clock.onChange('00:07');
+    fields()
+      .find((field) => field.label === 'Duración de la asistencia (minutos)')!
+      .onChange?.({ target: { value: '60' } } as React.ChangeEvent<HTMLInputElement>);
+    await click(button(h.render(), 'Guardar configuración'));
+
+    expect(mocks.configure).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ startsAt: '2026-10-28T04:07:00.000Z', endsAt: '2026-10-28T05:07:00.000Z' }),
+    );
+    expect(button(h.render(), 'Abrir ahora').disabled).toBe(true);
+  });
   it.each(['SCHEDULED', 'OPEN', 'CLOSED', 'CANCELLED'] as const)('locks configuration in %s', (state) => {
     const h = setup({ ...session(), state });
     const tree = h.render();
@@ -177,7 +203,10 @@ describe('assistant GEO configuration', () => {
         (item) => item.props.label === label,
       )!.props;
 
-    field('Fecha y hora de inicio').onChange?.({ target: { value: '' } } as React.ChangeEvent<HTMLInputElement>);
+    const clock = () =>
+      elements<React.ComponentProps<typeof AttendanceStartTimeField>>(h.render(), AttendanceStartTimeField)[0].props;
+
+    clock().onChange('');
     field('Duración de la asistencia (minutos)').onChange?.({
       target: { value: '1' },
     } as React.ChangeEvent<HTMLInputElement>);
@@ -190,7 +219,7 @@ describe('assistant GEO configuration', () => {
       maximumAcceptedAccuracy: 50,
     });
     expect(field('Duración de la asistencia (minutos)').value).toBe('1');
-    expect(field('Fecha y hora de inicio').value).toBe('');
+    expect(clock().value).toBe('');
     expect(button(h.render(), 'Abrir ahora').disabled).toBe(false);
   });
   it('reads a historical short window without applying new-draft validation errors', () => {

@@ -30,6 +30,7 @@ import {
 } from '@/api/enrollments.service';
 import { useAuth } from '@/hooks/useAuth';
 import { useEnrollmentImportContext } from '@/hooks/enrollments/useEnrollmentImportContext';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { hasPermission } from '@/utils/hasPermission';
 import { canImportEnrollmentStudents } from '@/utils/enrollmentImportAccess';
 import { formatImportFileSize, validateImportFile } from '@/utils/importFile';
@@ -176,12 +177,13 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
     <Stack spacing={3}>
       <Box>{back}</Box>
       <Box>
-        <Typography variant='h4' component='h1'>
+        <Typography variant='h4' component='h1' data-tour='admin-import-heading'>
           Importar estudiantes
         </Typography>
         <Typography color='text.secondary'>Matricula múltiples estudiantes mediante un archivo Excel.</Typography>
       </Box>
-      <Stepper activeStep={step} alternativeLabel>
+      {!busy && !confirm && <TourLauncher id='admin-bulk-import' />}
+      <Stepper data-tour='admin-import-stages' activeStep={step} alternativeLabel>
         {['Configuración', 'Revisión', 'Resultado'].map((label) => (
           <Step key={label}>
             <StepLabel>{label}</StepLabel>
@@ -190,7 +192,9 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
       </Stepper>
       <Paper variant='outlined' sx={{ p: { xs: 3, md: 5 }, borderRadius: 2 }}>
         <Stack spacing={3}>
-          <Typography variant='h6'>{step === 1 ? 'Resumen de la importación' : 'Materia destino'}</Typography>
+          <Typography variant='h6' data-tour={step === 0 ? 'admin-import-operation' : undefined}>
+            {step === 1 ? 'Resumen de la importación' : 'Materia destino'}
+          </Typography>
           <Destination enrollment={enrollment} />
           {step === 1 && preview && file && (
             <>
@@ -241,7 +245,7 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
           )}
           {step === 0 && (
             <>
-              <Alert severity='info'>
+              <Alert severity='info' data-tour='admin-import-instructions'>
                 La plantilla usa Nombres, Apellidos, CI, RU y Email. Para cuentas nuevas completa todos los campos: el
                 usuario será el RU y la contraseña inicial será el CI. Las cuentas existentes se identifican por RU y se
                 conservan sin cambios. También se admite la plantilla antigua RU. Los estudiantes ya matriculados se
@@ -252,6 +256,7 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
                   variant='outlined'
                   disabled={busy}
                   onClick={download}
+                  data-tour='admin-import-template'
                   startIcon={<i className='ri-download-line' />}
                 >
                   Descargar plantilla
@@ -260,7 +265,7 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
               <Paper variant='outlined' sx={{ p: 3, borderStyle: 'dashed' }}>
                 <Stack spacing={2} alignItems='flex-start'>
                   <Typography>Archivo Excel (.xlsx), máximo 5 MB</Typography>
-                  <Button component='label' variant='outlined' disabled={busy}>
+                  <Button component='label' data-tour='admin-import-file' variant='outlined' disabled={busy}>
                     {file ? 'Cambiar archivo' : 'Seleccionar archivo'}
                     <input
                       type='file'
@@ -288,7 +293,7 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
                 </Stack>
               </Paper>
               <Box sx={{ textAlign: 'right' }}>
-                <Button variant='contained' disabled={!file || busy} onClick={review}>
+                <Button variant='contained' disabled={!file || busy} data-tour='admin-import-validate' onClick={review}>
                   Revisar archivo
                 </Button>
               </Box>
@@ -296,7 +301,10 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
           )}
           {step === 1 && preview && (
             <>
-              <Alert severity={preview.invalid > 0 ? 'warning' : 'success'}>
+              <Alert
+                data-tour={preview.invalid > 0 ? 'admin-import-issues' : 'admin-import-review'}
+                severity={preview.invalid > 0 ? 'warning' : 'success'}
+              >
                 {preview.invalid > 0
                   ? `Se encontraron ${preview.invalid} filas con errores. Corrige el archivo y vuelve a revisarlo. No se matriculará ningún estudiante mientras existan errores.`
                   : 'El archivo no contiene filas inválidas y está listo para matricular.'}
@@ -307,7 +315,12 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
                 <Button variant='outlined' disabled={busy} onClick={reset}>
                   Elegir otro archivo
                 </Button>
-                <Button variant='contained' disabled={busy || !canImport} onClick={() => setConfirm(true)}>
+                <Button
+                  variant='contained'
+                  disabled={busy || !canImport}
+                  data-tour={canImport ? 'admin-import-confirm' : undefined}
+                  onClick={() => setConfirm(true)}
+                >
                   Confirmar importación
                 </Button>
               </Stack>
@@ -318,7 +331,7 @@ export function EnrollmentImportPage({ idEnrollment }: { idEnrollment: number })
               <Box sx={{ color: 'success.main', fontSize: 48 }} aria-hidden='true'>
                 ✓
               </Box>
-              <Typography variant='h5' component='h2'>
+              <Typography variant='h5' component='h2' data-tour='admin-import-result'>
                 Matrícula completada
               </Typography>
               <Typography>{result.imported} matrículas creadas.</Typography>

@@ -24,6 +24,7 @@ export function attendanceEnd(start: string, duration: string): string | null {
 }
 
 export const attendanceDurationHelp = 'Tiempo durante el cual los estudiantes podrán registrar su asistencia.';
+export const attendanceOpenNowDateError = 'Abrir ahora está disponible solo en la fecha de la sesión.';
 export const attendanceDurationError =
   'Indica una duración entera de al menos 1 minuto, dentro del rango de fechas admitido y del semestre académico.';
 

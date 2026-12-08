@@ -1,0 +1,34 @@
+[
+  {
+    "role": "STUDENT",
+    "method": "GET",
+    "url": "/api/enrollments/my-enrollments/3",
+    "status": 500,
+    "body": {
+      "status": false,
+      "statusCode": 500,
+      "message": "No pudimos completar la operación. Inténtalo nuevamente.",
+      "path": "/api/enrollments/my-enrollments/3",
+      "timestamp": "2026-12-07T03:09:16.518Z"
+    },
+    "browserErrors": [
+      "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    ]
+  },
+  {
+    "role": "ASSISTANT",
+    "method": "GET",
+    "url": "/api/enrollments/my-enrollments/1",
+    "status": 500,
+    "body": {
+      "status": false,
+      "statusCode": 500,
+      "message": "No pudimos completar la operación. Inténtalo nuevamente.",
+      "path": "/api/enrollments/my-enrollments/1",
+      "timestamp": "2026-12-07T03:09:18.654Z"
+    },
+    "browserErrors": [
+      "Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+    ]
+  }
+]

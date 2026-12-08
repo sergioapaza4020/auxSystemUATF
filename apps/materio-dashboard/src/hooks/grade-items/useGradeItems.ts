@@ -1,46 +1,55 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { getEvaluationTypes } from '@/api/assistant-grade-schemes.service';
 import { getGradeItems } from '@/api/grade-items.service';
 
 import type { IGradeItem } from '@/interfaces/grade-items/grade-item.interface';
 import { useSnackbar } from '../useSnackbar';
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
 
-export function useGradeItems(enabled = true) {
+export function useGradeItems(enabled = true, courseId?: number, enrollmentId?: number) {
   const [gradeItems, setGradeItems] = useState<IGradeItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [requested, setRequested] = useState(false);
+  const [requested, setRequested] = useState<string>();
   const [error, setError] = useState<string>();
+  const sequence = useRef(0);
 
   const { error: showError } = useSnackbar();
 
+  const scope = `${courseId ?? ''}:${enrollmentId ?? ''}`;
+
   const load = useCallback(async () => {
-    setRequested(true);
+    const request = ++sequence.current;
+
+    setRequested(scope);
+    setGradeItems([]);
     setLoading(true);
     setError(undefined);
 
     try {
-      const data = await getGradeItems();
+      const data = courseId ? await getEvaluationTypes(courseId, enrollmentId) : await getGradeItems();
 
-      setGradeItems(data);
+      if (request === sequence.current) setGradeItems(data);
     } catch (cause) {
+      if (request !== sequence.current) return;
+
       const message = getApiErrorMessage(cause);
 
       setError(message);
       showError(message);
     } finally {
-      setLoading(false);
+      if (request === sequence.current) setLoading(false);
     }
-  }, [showError]);
+  }, [courseId, enrollmentId, scope, showError]);
 
   useEffect(() => {
-    if (enabled && !requested) void load();
-  }, [enabled, load, requested]);
+    if (enabled && requested !== scope) void load();
+  }, [enabled, load, requested, scope]);
 
   return {
-    gradeItems,
-    loading,
-    error,
+    gradeItems: requested === scope ? gradeItems : [],
+    loading: loading || requested !== scope,
+    error: requested === scope ? error : undefined,
     load,
   };
 }

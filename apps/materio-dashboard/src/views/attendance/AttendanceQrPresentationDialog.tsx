@@ -54,10 +54,12 @@ export function AttendanceQrPresentationDialog({
             </Typography>
             {!origin && (
               <Alert severity='warning'>
-                Configura un origen público HTTPS accesible desde teléfonos para presentar el QR.
+                No hay un origen público HTTPS válido para el QR. Configura NEXT_PUBLIC_ATTENDANCE_QR_ORIGIN o
+                NEXT_PUBLIC_APP_URL y vuelve a compilar el frontend. Solicita apoyo al administrador.
               </Alert>
             )}
             {error && <Alert severity='warning'>{error}</Alert>}
+            {origin && <Typography variant='caption'>Destino público del QR: {origin}</Typography>}
             {code && origin ? (
               <Box
                 sx={{

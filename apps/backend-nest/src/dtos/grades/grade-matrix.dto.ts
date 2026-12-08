@@ -15,12 +15,19 @@ export interface GradeMatrixDto {
     percentage: number;
     activityCount: number;
   }[];
-  detail: { idGradeSchemeDetail: number; name: string; percentage: number } | null;
+  detail: {
+    idGradeSchemeDetail: number;
+    name: string;
+    percentage: number;
+    registrationDisabled?: boolean;
+  } | null;
   activities: {
     idActivity: number;
     name: string;
     dueDate: string;
     publicationDate: string | null;
+    countsTowardGrade?: boolean;
+    includeInReport?: boolean;
     description: string | null;
   }[];
   students: {

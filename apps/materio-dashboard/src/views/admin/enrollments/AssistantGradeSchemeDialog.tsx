@@ -2,16 +2,25 @@
 
 import { useState } from 'react';
 
-import { assistantGradeItemLabel, isAssistantGradeItem } from '@repo/grade-calculations/assistant-grade-items';
+import { isAxiosError } from 'axios';
+
+import {
+  assistantGradeItemLabel,
+  isRetiredGlobalGradeItem,
+  normalizeEvaluationName,
+} from '@repo/grade-calculations/assistant-grade-items';
 
 import {
   Alert,
+  Autocomplete,
   Box,
   Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
+  Switch,
   Grid,
   Stack,
   TextField,
@@ -42,8 +51,11 @@ interface AssistantGradeSchemeDialogProps {
   loadingGradeItems: boolean;
   gradeItemsError?: string;
   onRetryGradeItems?: () => void;
+  onReloadScheme?: () => Promise<void>;
   initialValue?: IAssistantGradeSchemeCreate;
+  existingItems?: IGradeItem[];
   archivedDetails?: IAssistantGradeSchemeDetail[];
+  onCreateType?: (name: string) => Promise<IGradeItem>;
   onClose: () => void;
   onSubmit: (data: IAssistantGradeSchemeCreate) => Promise<void>;
 }
@@ -56,8 +68,11 @@ export function AssistantGradeSchemeDialog({
   loadingGradeItems,
   gradeItemsError,
   onRetryGradeItems,
+  onReloadScheme,
   initialValue,
+  existingItems = [],
   archivedDetails = [],
+  onCreateType,
   onClose,
   onSubmit,
 }: AssistantGradeSchemeDialogProps) {
@@ -76,6 +91,62 @@ export function AssistantGradeSchemeDialog({
   const [tourRunning, setTourRunning] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<IGradeItem | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [schemeConflict, setSchemeConflict] = useState(false);
+
+  const [typeName, setTypeName] = useState('');
+  const [creatingType, setCreatingType] = useState(false);
+  const normalizedType = normalizeEvaluationName(typeName);
+
+  const availableItems = gradeItems.filter(
+    (item) =>
+      item.isActive !== false &&
+      !isRetiredGlobalGradeItem(item) &&
+      !archivedDetails.some((detail) => detail.gradeItem.idGradeItem === item.idGradeItem),
+  );
+
+  const duplicateType = normalizedType
+    ? availableItems.find((item) => normalizeEvaluationName(item.name) === normalizedType)
+    : undefined;
+
+  const reservedType =
+    !!normalizedType &&
+    !duplicateType &&
+    (isRetiredGlobalGradeItem({ name: typeName }) ||
+      archivedDetails.some(({ gradeItem }) => normalizeEvaluationName(gradeItem.name) === normalizedType));
+
+  const selectedItems = new Map([...existingItems, ...availableItems].map((item) => [item.idGradeItem, item]));
+  const getLabel = (name: string) => assistantGradeItemLabel(name) ?? name;
+
+  const optionLabel = (item: IGradeItem) =>
+    `${getLabel(item.name)} (${item.scopeCourseId != null ? 'personalizado' : 'global'})`;
+
+  const addType = async () => {
+    if (
+      !onCreateType ||
+      !normalizedType ||
+      duplicateType ||
+      reservedType ||
+      creatingType ||
+      tourRunning ||
+      loading ||
+      loadingGradeItems ||
+      gradeItemsError
+    )
+      return;
+    setCreatingType(true);
+    setError(null);
+
+    try {
+      const item = await onCreateType(typeName);
+
+      handleGradeItemChange(item, true);
+      setTypeName('');
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setCreatingType(false);
+    }
+  };
 
   const removedDetail = form.details.find((detail) => detail.gradeItem.idGradeItem === pendingRemoval?.idGradeItem);
 
@@ -89,16 +160,30 @@ export function AssistantGradeSchemeDialog({
   const formId = 'assistant-grade-scheme-form';
   const isEditing = !!initialValue;
 
+  const changesRecordedWeights = initialValue?.details.some(
+    (original) =>
+      original.hasAcademicData &&
+      (form.assistantPercentage !== initialValue.assistantPercentage ||
+        form.details.some(
+          (detail) =>
+            detail.gradeItem.idGradeItem === original.gradeItem.idGradeItem &&
+            (detail.percentage !== original.percentage || detail.permissionWeight !== original.permissionWeight),
+        )),
+  );
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!isValid) return;
+    if (!isValid || tourRunning || creatingType) return;
 
     setError(null);
+
+    setSchemeConflict(false);
 
     try {
       await onSubmit(form);
     } catch (cause: unknown) {
+      setSchemeConflict(isAxiosError(cause) && cause.response?.status === 409);
       setError(getApiErrorMessage(cause));
     }
   };
@@ -106,7 +191,7 @@ export function AssistantGradeSchemeDialog({
   return (
     <Dialog
       open={open}
-      onClose={loading || tourRunning ? undefined : onClose}
+      onClose={loading || creatingType || tourRunning ? undefined : onClose}
       disableEnforceFocus={tourRunning}
       disableEscapeKeyDown={tourRunning}
       fullWidth
@@ -145,13 +230,64 @@ export function AssistantGradeSchemeDialog({
         }}
       >
         {error && (
-          <Alert severity='error' sx={{ mb: 3 }}>
+          <Alert
+            severity='error'
+            sx={{ mb: 3 }}
+            action={
+              schemeConflict &&
+              onReloadScheme && (
+                <Button
+                  onClick={() => {
+                    setError(null);
+                    setSchemeConflict(false);
+                    void onReloadScheme();
+                  }}
+                >
+                  Recargar configuración
+                </Button>
+              )
+            }
+          >
             {error}
           </Alert>
         )}
+        <Stack spacing={1} sx={{ mb: 3 }} data-tour='assistant-course-academic-tools'>
+          <Typography variant='subtitle1' color='text.primary'>
+            Herramientas de la materia
+          </Typography>
+          <FormControlLabel
+            label='Habilitar control de asistencia'
+            control={
+              <Switch
+                checked={form.attendanceEnabled !== false}
+                disabled={loading || tourRunning}
+                onChange={(_, enabled) => updateField('attendanceEnabled', enabled)}
+              />
+            }
+          />
+          <FormControlLabel
+            label='Habilitar registro de prácticas'
+            control={
+              <Switch
+                checked={form.practicesEnabled !== false}
+                disabled={loading || tourRunning}
+                onChange={(_, enabled) => updateField('practicesEnabled', enabled)}
+              />
+            }
+          />
+          <Typography variant='body2' color='text.secondary'>
+            Al deshabilitar una herramienta se detiene el registro y se conserva el historial. La ponderación y la
+            inclusión en informes se configuran por separado.
+          </Typography>
+        </Stack>
         {gradeItemsError && (
           <Alert severity='error' action={<Button onClick={onRetryGradeItems}>Reintentar</Button>} sx={{ mb: 3 }}>
             {gradeItemsError}
+          </Alert>
+        )}
+        {changesRecordedWeights && (
+          <Alert severity='warning' sx={{ mb: 3 }}>
+            Guardar estas ponderaciones recalculará el resultado vigente con las notas registradas.
           </Alert>
         )}
         {!!form.deactivateDetailIds?.length && (
@@ -241,14 +377,100 @@ export function AssistantGradeSchemeDialog({
             </Grid>
 
             <Grid item xs={12}>
+              {onCreateType && (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 3 }}>
+                  <TextField
+                    fullWidth
+                    label='Nuevo tipo de evaluación'
+                    value={typeName}
+                    onChange={(event) => setTypeName(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        void addType();
+                      }
+                    }}
+                    inputProps={{ maxLength: 120 }}
+                    disabled={loading || creatingType || tourRunning}
+                    error={!!duplicateType || reservedType}
+                    helperText={
+                      duplicateType
+                        ? `${duplicateType.name} ya existe. Puedes seleccionarlo del catálogo.`
+                        : reservedType
+                          ? 'Nombre de criterio no disponible para esta configuración.'
+                          : undefined
+                    }
+                  />
+                  <Button
+                    type='button'
+                    variant='outlined'
+                    onClick={() => void addType()}
+                    disabled={
+                      !normalizedType ||
+                      !!duplicateType ||
+                      reservedType ||
+                      loading ||
+                      loadingGradeItems ||
+                      !!gradeItemsError ||
+                      creatingType ||
+                      tourRunning
+                    }
+                  >
+                    Crear tipo
+                  </Button>
+                </Stack>
+              )}
+              <Box data-tour='assistant-configuration-criteria' sx={{ mb: 3 }}>
+                <Autocomplete
+                  value={null}
+                  options={availableItems}
+                  loading={loadingGradeItems}
+                  disabled={loading || creatingType || tourRunning || !!gradeItemsError}
+                  getOptionLabel={optionLabel}
+                  getOptionDisabled={(item) =>
+                    form.details.some((detail) => detail.gradeItem.idGradeItem === item.idGradeItem)
+                  }
+                  isOptionEqualToValue={(option, value) => option.idGradeItem === value.idGradeItem}
+                  filterOptions={(options, { inputValue }) => {
+                    const query = normalizeEvaluationName(inputValue);
+
+                    return options.filter(
+                      (item) =>
+                        normalizeEvaluationName(optionLabel(item)).includes(query) ||
+                        normalizeEvaluationName(item.name).includes(query),
+                    );
+                  }}
+                  onChange={(_, item) => {
+                    if (item) changeGradeItem(item, true);
+                  }}
+                  renderOption={(props, item) => {
+                    const { key, ...optionProps } = props as typeof props & { key?: string };
+
+                    return (
+                      <li key={item.idGradeItem ?? key} {...optionProps}>
+                        {optionLabel(item)}
+                      </li>
+                    );
+                  }}
+                  renderInput={(params) => (
+                    <TextField {...params} label='Buscar tipo de evaluación' error={!!gradeItemsError} />
+                  )}
+                  noOptionsText='No hay tipos disponibles para esta búsqueda'
+                  loadingText='Cargando tipos de evaluación…'
+                />
+              </Box>
               <GradeSchemeItemsEditor
-                tourTarget='assistant-configuration-criteria'
-                gradeItems={gradeItems.filter(
-                  (item) =>
-                    isAssistantGradeItem(item) &&
-                    !archivedDetails.some((detail) => detail.gradeItem.idGradeItem === item.idGradeItem),
-                )}
-                getGradeItemLabel={assistantGradeItemLabel}
+                gradeItems={form.details.flatMap(({ gradeItem }) => {
+                  const item = selectedItems.get(gradeItem.idGradeItem);
+
+                  return item ? [item] : [];
+                })}
+                getGradeItemLabel={(name, item) => {
+                  if (item.scopeCourseId != null) return optionLabel(item);
+                  if (item.isActive === false || isRetiredGlobalGradeItem(item)) return `${name} (retirado)`;
+
+                  return getLabel(name);
+                }}
                 details={form.details}
                 loading={loadingGradeItems}
                 totalPercentage={totalPercentage}
@@ -280,7 +502,7 @@ export function AssistantGradeSchemeDialog({
           color='primary'
           type='submit'
           form={formId}
-          disabled={loading || !isValid}
+          disabled={loading || creatingType || tourRunning || !isValid}
         >
           {isEditing ? 'Guardar cambios' : 'Guardar configuración'}
         </Button>
@@ -290,7 +512,8 @@ export function AssistantGradeSchemeDialog({
         <DialogTitle>{hasData ? 'Desactivar y redistribuir' : 'Eliminar criterio'}</DialogTitle>
         <DialogContent>
           <Typography>
-            {pendingRemoval && assistantGradeItemLabel(pendingRemoval.name)}: {removedDetail?.percentage ?? 0}%.
+            {pendingRemoval && (assistantGradeItemLabel(pendingRemoval.name) ?? pendingRemoval.name)}:{' '}
+            {removedDetail?.percentage ?? 0}%.
             {hasData
               ? ' Este criterio tiene datos registrados y no puede eliminarse. Se conservarán actividades, notas y asistencia como historial. Dejará de aportar al cálculo vigente.'
               : ' Se retirará este criterio de la configuración. Los criterios sin datos pueden eliminarse.'}{' '}

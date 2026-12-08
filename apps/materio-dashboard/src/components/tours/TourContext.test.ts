@@ -10,6 +10,8 @@ const user = { idUser: 1, idSession: 2 };
 
 const routes = {
   home: '/dashboard',
+  'admin-bulk-import': '/dashboard/super-admin/users/import',
+  'admin-roles-permissions': '/dashboard/super-admin/roles',
   'student-course': overview,
   'assistant-course': overview,
   'assistant-course-configuration': overview,

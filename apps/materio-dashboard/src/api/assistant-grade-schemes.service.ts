@@ -1,3 +1,4 @@
+import type { IGradeItem } from '@/interfaces/grade-items/grade-item.interface';
 import { instance } from './config/config';
 
 import type {
@@ -6,6 +7,27 @@ import type {
   IAssistantGradeSchemeCreate,
   IAssistantGradeSchemeUpdate,
 } from '@/interfaces/grade-schemes/assistant-grade-scheme.interface';
+
+export async function getEvaluationTypes(idCourse: number, enrollmentId?: number, signal?: AbortSignal) {
+  const response = await instance.get<{ data: IGradeItem[] }>(`/assistant-grade-schemes/course/${idCourse}/types`, {
+    params: { enrollmentId },
+    signal,
+  });
+
+  return response.data.data;
+}
+
+export async function createEvaluationType(idCourse: number, enrollmentId: number, name: string) {
+  const response = await instance.post<{ data: IGradeItem }>(
+    `/assistant-grade-schemes/course/${idCourse}/types`,
+    { name },
+    {
+      params: { enrollmentId },
+    },
+  );
+
+  return response.data.data;
+}
 
 type SchemeResponse = Omit<IAssistantGradeScheme, 'assistantPercentage' | 'details'> & {
   assistantPercentage: number | string;

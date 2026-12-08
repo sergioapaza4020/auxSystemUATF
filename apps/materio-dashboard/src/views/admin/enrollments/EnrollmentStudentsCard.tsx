@@ -52,6 +52,8 @@ interface EnrollmentStudentsCardProps {
 
   onManageAttendance: () => void;
   guideAttendance?: boolean;
+  attendanceDisabled?: boolean;
+  canReadAttendanceHistory?: boolean;
   guideRoster?: boolean;
   onImportStudents?: () => void;
   onManageGrades?: () => void;
@@ -70,6 +72,8 @@ export function EnrollmentStudentsCard({
   onSelectStudent,
   onManageAttendance,
   guideAttendance,
+  attendanceDisabled,
+  canReadAttendanceHistory,
   guideRoster,
   onImportStudents,
   onManageGrades,
@@ -188,6 +192,11 @@ export function EnrollmentStudentsCard({
           </Stack>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            {onImportStudents && (
+              <Button variant='outlined' onClick={onImportStudents} startIcon={<i className='ri-upload-line' />}>
+                Importar estudiantes
+              </Button>
+            )}
             {onManageGrades && (
               <Button
                 data-tour='assistant-course-grades'
@@ -198,19 +207,24 @@ export function EnrollmentStudentsCard({
                 Gestionar calificaciones
               </Button>
             )}
-            {onImportStudents && (
-              <Button variant='outlined' onClick={onImportStudents} startIcon={<i className='ri-upload-line' />}>
-                Importar estudiantes
-              </Button>
-            )}
             <Button
               variant='contained'
-              data-tour={guideAttendance ? 'assistant-course-attendance' : undefined}
+              data-tour={guideAttendance && !attendanceDisabled ? 'assistant-course-attendance' : undefined}
+              disabled={attendanceDisabled}
+              aria-describedby={attendanceDisabled ? 'attendance-disabled-reason' : undefined}
               onClick={onManageAttendance}
               startIcon={<i className='ri-calendar-check-line' />}
             >
               Tomar asistencia
             </Button>
+            {attendanceDisabled && (
+              <Stack spacing={0.5}>
+                <Typography id='attendance-disabled-reason' variant='body2' color='text.secondary'>
+                  Control de asistencia no habilitado para esta materia.
+                </Typography>
+                {canReadAttendanceHistory && <Button onClick={onManageAttendance}>Ver historial de asistencia</Button>}
+              </Stack>
+            )}
           </Stack>
         </Stack>
 

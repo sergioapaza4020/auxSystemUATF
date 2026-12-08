@@ -66,15 +66,15 @@ function dialog(initial?: IAssistantGradeSchemeCreate) {
 }
 
 describe('Assistant criterion options', () => {
-  it.each(['dialog', 'standalone'])('shows only the four allowed options in %s', (view) => {
-    const html = view === 'dialog' ? dialog() : renderToStaticMarkup(<AssistantGradeSchemeForm idCourse={19} />);
+  it('offers a searchable selector in the dialog and all available types in the standalone form', () => {
+    expect(dialog()).toContain('Buscar tipo de evaluación');
+    const html = renderToStaticMarkup(<AssistantGradeSchemeForm idCourse={19} />);
 
-    for (const label of ['Prácticas', 'Laboratorio', 'Asistencia', 'Participación']) {
+    for (const label of ['Prácticas', 'Laboratorio', 'Asistencia', 'Participación', 'Parcial']) {
       expect(html).toContain(`Seleccionar ${label}"`);
     }
 
-    for (const label of ['Examen final', 'Parcial', 'Segundo turno']) expect(html).not.toContain(label);
-    expect(html.match(/aria-label="Seleccionar /g)).toHaveLength(4);
+    for (const label of ['Examen final', 'Segundo turno']) expect(html).not.toContain(label);
   });
 
   it('edits an existing subset with saved percentages and the historical attendance controls', () => {
@@ -85,7 +85,14 @@ describe('Assistant criterion options', () => {
     expect(html).toContain('value="30"');
     expect(html).toContain('value="50"');
     expect(html).toContain('Valor del permiso');
-    expect(html.match(/checked=""/g)).toHaveLength(2);
+    expect(html).toContain('Habilitar control de asistencia');
+    expect(html).toContain('Habilitar registro de prácticas');
+    expect(html.match(/checked=""/g)).toHaveLength(4);
+
+    const withoutAttendance = dialog({ ...initialValue, attendanceEnabled: false });
+
+    expect(withoutAttendance.match(/checked=""/g)).toHaveLength(3);
+    expect(withoutAttendance).toContain('value="30"');
   });
 
   it('keeps the general editor catalog unchanged', () => {

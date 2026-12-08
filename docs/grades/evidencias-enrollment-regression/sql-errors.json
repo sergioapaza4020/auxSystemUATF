@@ -1,0 +1,32 @@
+[
+  {
+    "url": "/api/enrollments/my-enrollments/3",
+    "code": "42703",
+    "message": "column 2a812aadda7c46e71273a61653632a56d5936a65.attendance_enabled does not exist",
+    "sql": " \"2a812aadda7c46e71273a61653632a56d5936a65\".\"attendance_enabled\" AS \"2a812aadda7c46e71273a61653632a56d5936a65_attendance_enabled\"",
+    "stack": [
+      "QueryFailedError: column 2a812aadda7c46e71273a61653632a56d5936a65.attendance_enabled does not exist",
+      "    at PostgresQueryRunner.query (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\typeorm\\src\\driver\\postgres\\PostgresQueryRunner.ts:325:19)",
+      "    at processTicksAndRejections (node:internal/process/task_queues:104:5)",
+      "    at async SelectQueryBuilder.loadRawResults (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:3818:25)",
+      "    at async SelectQueryBuilder.getRawMany (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:1573:29)",
+      "    at async SelectQueryBuilder.executeEntitiesAndRawResults (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:3480:26)",
+      "    at async SelectQueryBuilder.getRawAndEntities (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:1617:29)"
+    ]
+  },
+  {
+    "url": "/api/enrollments/my-enrollments/1",
+    "code": "42703",
+    "message": "column 2a812aadda7c46e71273a61653632a56d5936a65.attendance_enabled does not exist",
+    "sql": " \"2a812aadda7c46e71273a61653632a56d5936a65\".\"attendance_enabled\" AS \"2a812aadda7c46e71273a61653632a56d5936a65_attendance_enabled\"",
+    "stack": [
+      "QueryFailedError: column 2a812aadda7c46e71273a61653632a56d5936a65.attendance_enabled does not exist",
+      "    at PostgresQueryRunner.query (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\typeorm\\src\\driver\\postgres\\PostgresQueryRunner.ts:325:19)",
+      "    at processTicksAndRejections (node:internal/process/task_queues:104:5)",
+      "    at async SelectQueryBuilder.loadRawResults (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:3818:25)",
+      "    at async SelectQueryBuilder.getRawMany (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:1573:29)",
+      "    at async SelectQueryBuilder.executeEntitiesAndRawResults (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:3480:26)",
+      "    at async SelectQueryBuilder.getRawAndEntities (D:\\uatf\\investigation2026\\auxSystemUATF\\node_modules\\.pnpm\\typeorm@0.3.30_babel-plugin_897ef5ba29fdb57d33f8f8566ce2623f\\node_modules\\src\\query-builder\\SelectQueryBuilder.ts:1617:29)"
+    ]
+  }
+]

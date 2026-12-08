@@ -1,3 +1,4 @@
+import { isRetiredGlobalGradeItem } from '@repo/grade-calculations/assistant-grade-items';
 import { RecordStatus } from 'src/dtos/common/status-query.dto';
 import { statusFilter } from '@common/utils/status-filter';
 import { GradeItemUpdateDto } from 'src/dtos/grade-items/grade-items-update.dto';
@@ -24,6 +25,8 @@ export class GradeItemsService {
   }
 
   async create(gradeItemCreateDto: GradeItemCreateDto, authorId: number) {
+    if (isRetiredGlobalGradeItem(gradeItemCreateDto))
+      throw new BadRequestException('Este tipo de evaluación está retirado');
     return this.gradeItemRepository.manager.transaction(async (manager) => {
       const repository = manager.getRepository(GradeItem);
       if (
@@ -87,6 +90,11 @@ export class GradeItemsService {
       if (!record) throw new BadRequestException('No encontramos el criterio de calificación.');
       const before = { ...evaluationName(record.name), isActive: record.isActive };
       const { name } = changes;
+      if (
+        (changes.isActive === true && isRetiredGlobalGradeItem(record)) ||
+        (name !== undefined && isRetiredGlobalGradeItem({ name }))
+      )
+        throw new BadRequestException('Este tipo de evaluación está retirado');
       if (name !== undefined) {
         const duplicate = await repository.findOne({ where: { name, scopeCourseId: IsNull() } });
         if (duplicate && duplicate.idGradeItem !== idGradeItem)

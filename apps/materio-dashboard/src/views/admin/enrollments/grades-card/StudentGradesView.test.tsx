@@ -117,6 +117,30 @@ describe('Mi rendimiento académico', () => {
     expect(text()).toMatch(/Actividad 4[\s\S]*?0\.0/);
     expect(text()).toContain('37.5 / 100');
   });
+  it.each(['light', 'dark'] as const)('shows a numeric auxiliary grade in %s mode', (mode) => {
+    const informative = {
+      ...grades[0],
+      score: 92.5,
+      activity: { ...activities[0], name: 'Laboratorio de redes', countsTowardGrade: false },
+      gradeSchemeDetail: {
+        ...grades[0].gradeSchemeDetail,
+        gradeItem: { idGradeItem: 50, name: 'Laboratorio' },
+        gradeScheme: { idGradeScheme: 2, name: 'Auxiliatura' },
+      },
+    };
+
+    const html = renderToStaticMarkup(
+      <ThemeProvider theme={createTheme({ palette: { mode } })}>
+        <StudentEnrollmentView enrollment={enrollment} grades={[...grades, informative]} loading={false} />
+      </ThemeProvider>,
+    );
+
+    expect(html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, '')).toContain('22.5 / 100');
+    expect(html).toContain('92.5');
+    expect(html).toContain('No cuenta para el promedio');
+    expect(html.match(/Laboratorio de redes/g)).toHaveLength(1);
+  });
+
   it('retains the general course scheme for student enrollment', () => {
     expect(
       renderToStaticMarkup(<StudentEnrollmentView enrollment={enrollment} grades={grades} loading={false} />),

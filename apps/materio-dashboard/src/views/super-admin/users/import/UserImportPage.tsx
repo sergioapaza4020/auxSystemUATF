@@ -35,6 +35,7 @@ import {
 import { useUserImportProgress } from '@/hooks/users/useUserImportProgress';
 import { isImportTerminal } from '@/hooks/users/userImportPolling';
 import { useAuth } from '@/hooks/useAuth';
+import { TourLauncher } from '@/components/tours/TourLauncher';
 import { hasPermission } from '@/utils/hasPermission';
 import { getApiErrorMessage } from '@/utils/http/getApiErrorMessage';
 import type { IUserImportPreview } from '@/interfaces/users/user-import.interface';
@@ -168,12 +169,13 @@ export function UserImportPage() {
         </Button>
       </Box>
       <Box>
-        <Typography variant='h4' component='h1'>
+        <Typography variant='h4' component='h1' data-tour='admin-import-heading'>
           Importar usuarios
         </Typography>
         <Typography color='text.secondary'>Crea múltiples usuarios mediante un archivo Excel.</Typography>
       </Box>
-      <Stepper activeStep={step} alternativeLabel>
+      {!busy && !confirm && (!operationId || terminal) && <TourLauncher id='admin-bulk-import' />}
+      <Stepper data-tour='admin-import-stages' activeStep={step} alternativeLabel>
         {['Configuración', 'Revisión', 'Resultado'].map((label) => (
           <Step key={label}>
             <StepLabel>{label}</StepLabel>
@@ -199,6 +201,7 @@ export function UserImportPage() {
             <Typography variant='h6'>Configuración de la importación</Typography>
             <TextField
               select
+              data-tour='admin-import-operation'
               label='Rol de los usuarios'
               value={role}
               disabled={busy}
@@ -214,7 +217,7 @@ export function UserImportPage() {
                 </MenuItem>
               ))}
             </TextField>
-            <Alert severity='info'>
+            <Alert severity='info' data-tour='admin-import-instructions'>
               <Typography variant='body2'>
                 RU {requiresRu(role) ? 'obligatorio' : 'opcional'}. {credentials}.
               </Typography>
@@ -229,6 +232,7 @@ export function UserImportPage() {
                 variant='outlined'
                 disabled={busy}
                 onClick={() => void download()}
+                data-tour='admin-import-template'
                 startIcon={<i className='ri-download-line' />}
               >
                 Descargar plantilla
@@ -237,7 +241,7 @@ export function UserImportPage() {
             <Paper variant='outlined' sx={{ p: 3, borderStyle: 'dashed' }}>
               <Stack spacing={2} alignItems='flex-start'>
                 <Typography>Archivo Excel (.xlsx), máximo 5 MB</Typography>
-                <Button component='label' variant='outlined' disabled={busy}>
+                <Button component='label' data-tour='admin-import-file' variant='outlined' disabled={busy}>
                   {file ? 'Cambiar archivo' : 'Seleccionar archivo'}
                   <input
                     type='file'
@@ -272,7 +276,7 @@ export function UserImportPage() {
               </Stack>
             </Paper>
             <Box sx={{ textAlign: 'right' }}>
-              <Button variant='contained' disabled={!file || busy} onClick={review}>
+              <Button variant='contained' disabled={!file || busy} data-tour='admin-import-validate' onClick={review}>
                 Revisar archivo
               </Button>
             </Box>
@@ -320,7 +324,10 @@ export function UserImportPage() {
                 </Paper>
               ))}
             </Stack>
-            <Alert severity={preview.invalid > 0 ? 'warning' : 'success'}>
+            <Alert
+              data-tour={preview.invalid > 0 ? 'admin-import-issues' : 'admin-import-review'}
+              severity={preview.invalid > 0 ? 'warning' : 'success'}
+            >
               {preview.invalid > 0
                 ? `Se encontraron ${preview.invalid} filas con errores. Corrige el archivo y vuelve a revisarlo para poder importar. No se importará ninguna fila mientras existan errores.`
                 : 'El archivo no contiene filas inválidas y está listo para importar.'}
@@ -330,7 +337,12 @@ export function UserImportPage() {
               <Button variant='outlined' disabled={busy} onClick={reset}>
                 Elegir otro archivo
               </Button>
-              <Button variant='contained' disabled={busy || !canImport} onClick={() => setConfirm(true)}>
+              <Button
+                variant='contained'
+                disabled={busy || !canImport}
+                data-tour={canImport ? 'admin-import-confirm' : undefined}
+                onClick={() => setConfirm(true)}
+              >
                 Importar {preview.valid} usuarios
               </Button>
             </Stack>
@@ -340,7 +352,7 @@ export function UserImportPage() {
       {step === 2 && operationId && (
         <Paper variant='outlined' sx={{ p: 5, borderRadius: 2 }}>
           <Stack spacing={3} alignItems='center' textAlign='center'>
-            <Typography variant='h5' component='h2'>
+            <Typography variant='h5' component='h2' data-tour='admin-import-result'>
               {execution?.status === 'COMPLETED'
                 ? 'Importación completada'
                 : execution?.status === 'COMPLETED_WITH_ERRORS'

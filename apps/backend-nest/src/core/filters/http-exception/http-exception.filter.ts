@@ -1,6 +1,16 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import { Response, Request } from 'express';
+import { QueryFailedError } from 'typeorm';
 import { toPublicHttpMessage, unexpectedHttpMessage } from './http-message';
+
+const academicToolConflicts = new Map([
+  ['academic_tool_attendance', 'Control de asistencia no habilitado para esta materia.'],
+  ['academic_tool_practices', 'Registro de prácticas no habilitado para esta materia.'],
+  [
+    'academic_tool_attendance_open',
+    'Cierra o cancela la sesión de asistencia abierta antes de deshabilitar el control.',
+  ],
+]);
 
 @Catch()
 export class HttpExceptionFilter<T> implements ExceptionFilter {
@@ -17,11 +27,26 @@ export class HttpExceptionFilter<T> implements ExceptionFilter {
       response.setHeader('Referrer-Policy', 'no-referrer');
     }
 
-    const status =
-      exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+    const driver: unknown = exception instanceof QueryFailedError ? exception.driverError : null;
+    const academicToolMessage =
+      driver &&
+      typeof driver === 'object' &&
+      'code' in driver &&
+      driver.code === '23514' &&
+      'constraint' in driver &&
+      typeof driver.constraint === 'string'
+        ? academicToolConflicts.get(driver.constraint)
+        : undefined;
+
+    const status = academicToolMessage
+      ? HttpStatus.CONFLICT
+      : exception instanceof HttpException
+        ? exception.getStatus()
+        : HttpStatus.INTERNAL_SERVER_ERROR;
 
     const exceptionResponse =
-      exception instanceof HttpException ? exception.getResponse() : unexpectedHttpMessage;
+      academicToolMessage ??
+      (exception instanceof HttpException ? exception.getResponse() : unexpectedHttpMessage);
 
     const rawMessage =
       typeof exceptionResponse === 'object' && exceptionResponse !== null

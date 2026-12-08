@@ -161,6 +161,21 @@ it('offers the guide only for the resolved matrix and preserves pending drafts',
   expect(grades.discard).not.toHaveBeenCalled();
 });
 
+it('keeps the selected practice marks readable when registration is disabled', () => {
+  const grades = state();
+
+  if (!grades.matrix?.detail) throw new Error('Missing test criterion');
+  grades.matrix.detail.name = 'Prácticas';
+  grades.matrix.detail.registrationDisabled = true;
+
+  const tree = harness(grades).render();
+
+  expect(find(tree, GradePlanTable)[0].props.disabled).toBe(true);
+  expect(find(tree, GradeChangesBar)[0].props.disabled).toBe(true);
+  expect(renderToStaticMarkup(tree)).toContain('Registro de prácticas no habilitado para esta materia.');
+  expect(grades.save).not.toHaveBeenCalled();
+});
+
 it('prevents refresh from discarding dirty grades and enables it with the current query when clean', () => {
   const dirty = state();
   const toolbar = find(harness(dirty).render(), TableToolbar)[0].props;

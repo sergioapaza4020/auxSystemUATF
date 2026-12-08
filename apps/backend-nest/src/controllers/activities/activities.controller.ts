@@ -25,8 +25,10 @@ export class ActivitiesController {
 
   @Permissions('activity.get-all')
   @Get()
-  async getAll() {
-    return this.activitiesService.getAll();
+  async getAll(@CurrentUser() actor: JwtPayload) {
+    return actor.roles.includes('ASSISTANT') && !actor.roles.includes('SUPERADMIN')
+      ? this.activitiesService.getAll(actor.idUser)
+      : this.activitiesService.getAll();
   }
 
   @Permissions('activity.create')
@@ -44,8 +46,11 @@ export class ActivitiesController {
   async getByGradeSchemeDetail(
     @Param('idGradeSchemeDetail', ParseIntPipe)
     idGradeSchemeDetail: number,
+    @CurrentUser() actor: JwtPayload,
   ) {
-    return this.activitiesService.getByGradeSchemeDetail(idGradeSchemeDetail);
+    return actor.roles.includes('ASSISTANT') && !actor.roles.includes('SUPERADMIN')
+      ? this.activitiesService.getByGradeSchemeDetail(idGradeSchemeDetail, actor.idUser)
+      : this.activitiesService.getByGradeSchemeDetail(idGradeSchemeDetail);
   }
 
   @Permissions('activity.update')

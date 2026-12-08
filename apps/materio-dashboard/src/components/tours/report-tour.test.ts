@@ -9,8 +9,7 @@ describe('report guide', () => {
   const id = 'assistant-reports';
   const target = {} as HTMLElement;
 
-  it('registers the seventh guide only for the report workspace route', () => {
-    expect(Object.keys(tours)).toHaveLength(7);
+  it('registers the reports guide only for the report workspace route', () => {
     expect(tours[id].route.test('/dashboard/enrollments/7/reports')).toBe(true);
     expect(tours[id].route.test('/dashboard/enrollments/7')).toBe(false);
     expect(tours[id].route.test('/dashboard/enrollments/7/grades')).toBe(false);
@@ -53,7 +52,7 @@ describe('report guide', () => {
     recordPreference(preferenceKey(8, 'assistant-grades'), true);
     recordPreference(preferenceKey(8, id), true);
     expect(readPreference(preferenceKey(8, id))?.completed).toBe(true);
-    expect(readPreference(preferenceKey(8, id, 2))).toBeUndefined();
+    expect(readPreference(preferenceKey(8, id, 3))).toBeUndefined();
     expect(readPreference(preferenceKey(9, id))).toBeUndefined();
     expect(readPreference(preferenceKey(8, 'assistant-grades'))?.completed).toBe(true);
     expect(readPreference(preferenceKey(8, 'assistant-attendance'))).toBeUndefined();

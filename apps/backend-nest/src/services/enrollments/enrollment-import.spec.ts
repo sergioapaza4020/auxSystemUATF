@@ -604,7 +604,7 @@ describe('Enrollment import service', () => {
     const app = module.createNestApplication();
     app.setGlobalPrefix('api');
     app.use((req: Request, _res: Response, next: NextFunction) => {
-      Object.assign(req, { user: actor });
+      Object.assign(req, { user: { ...actor, roles: ['IMPORT_OPERATOR'] } });
       next();
     });
     app.useGlobalGuards(new PermissionsGuard(new Reflector()));

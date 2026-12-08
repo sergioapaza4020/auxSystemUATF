@@ -29,10 +29,13 @@ import {
   attendanceEnd,
   attendanceDurationHelp,
   attendanceDurationError,
+  attendanceToday,
+  attendanceOpenNowDateError,
 } from '@/utils/attendance-time';
 import { attendanceQrError } from '@/utils/attendance-qr';
 import { useSnackbar } from '@/hooks/useSnackbar';
 import { AttendanceSessionBadge } from './AttendanceSessionBadge';
+import { AttendanceStartTimeField } from './AttendanceStartTimeField';
 import { AttendanceQrPresentationDialog } from './AttendanceQrPresentationDialog';
 
 type Action = 'activate' | 'openNow' | 'close' | 'cancel' | 'delete';
@@ -77,9 +80,9 @@ export function AttendanceQrConfigDialog({
   initialPresentation?: boolean;
 }) {
   const [current, setCurrent] = useState(session);
-  const [start, setStart] = useState(attendanceLocalTime(session.startsAt));
+  const [startTime, setStartTime] = useState(attendanceLocalTime(session.startsAt).slice(11));
   const [duration, setDuration] = useState(attendanceDuration(session.startsAt, session.endsAt));
-  const [baseline, setBaseline] = useState(JSON.stringify([start, duration]));
+  const [baseline, setBaseline] = useState(JSON.stringify([startTime, duration]));
   const [busy, setBusy] = useState<Action | 'save' | 'refresh' | null>(null);
   const [confirmation, setConfirmation] = useState<Action | 'discard' | null>(null);
   const [validation, setValidation] = useState('');
@@ -91,7 +94,11 @@ export function AttendanceQrConfigDialog({
   refresh.current = onRefresh;
   const snackbar = useSnackbar();
   const draft = current.state === 'DRAFT';
-  const dirty = draft && baseline !== JSON.stringify([start, duration]);
+  const sessionDate = current.date.slice(0, 10);
+  const canOpenToday = sessionDate === attendanceToday();
+  const disabled = !draft || !canUpdate || !!busy;
+  const dirty = draft && baseline !== JSON.stringify([startTime, duration]);
+  const start = startTime ? `${sessionDate}T${startTime}` : '';
   const startsAt = attendanceInstant(start);
   const endsAt = attendanceEnd(start, duration);
   const complete = !!startsAt && !!endsAt && endsAt > startsAt;
@@ -107,7 +114,7 @@ export function AttendanceQrConfigDialog({
     setCurrent(session);
 
     if (session.state !== 'DRAFT') {
-      setStart(attendanceLocalTime(session.startsAt));
+      setStartTime(attendanceLocalTime(session.startsAt).slice(11));
       setDuration(attendanceDuration(session.startsAt, session.endsAt));
     }
   }, [session]);
@@ -192,7 +199,7 @@ export function AttendanceQrConfigDialog({
     try {
       apply(await configureAttendanceQr(current.idAttendanceSession, { startsAt: startsAt!, endsAt: endsAt! }));
       if (!alive.current) return;
-      setBaseline(JSON.stringify([start, duration]));
+      setBaseline(JSON.stringify([startTime, duration]));
       snackbar.success('Configuración QR guardada correctamente.');
       await onRefresh().catch(() => snackbar.warning('Configuración guardada. Actualiza el detalle y el historial.'));
     } catch (error) {
@@ -223,6 +230,12 @@ export function AttendanceQrConfigDialog({
         }
 
         if (action === 'openNow') {
+          if (sessionDate !== attendanceToday()) {
+            setValidation(attendanceOpenNowDateError);
+
+            return;
+          }
+
           const minutes = attendanceOpeningDuration(duration);
 
           if (minutes === null) {
@@ -267,16 +280,13 @@ export function AttendanceQrConfigDialog({
           <Stack spacing={2}>
             <AttendanceSessionBadge session={current} />
             <Typography>{course}</Typography>
-            <Typography variant='body2'>Horario de Bolivia · America/La_Paz</Typography>
-            <TextField
-              label='Fecha y hora de inicio'
-              type='datetime-local'
-              value={start}
-              inputProps={{ min: draft ? attendanceLocalTime(new Date().toISOString()) : undefined }}
-              onChange={(event) => setStart(event.target.value)}
-              disabled={!draft || !canUpdate || !!busy}
-              InputLabelProps={{ shrink: true }}
+            <AttendanceStartTimeField
+              date={sessionDate}
+              value={startTime}
+              disabled={disabled}
+              onChange={setStartTime}
             />
+            {draft && !canOpenToday && <Typography variant='caption'>{attendanceOpenNowDateError}</Typography>}
             <TextField
               label='Duración de la asistencia (minutos)'
               type='number'
@@ -291,7 +301,7 @@ export function AttendanceQrConfigDialog({
                   : attendanceDurationHelp
               }
               onChange={(event) => setDuration(event.target.value)}
-              disabled={!draft || !canUpdate || !!busy}
+              disabled={disabled}
               InputLabelProps={{ shrink: true }}
             />
             {validation && <Alert severity='warning'>{validation}</Alert>}
@@ -348,7 +358,7 @@ export function AttendanceQrConfigDialog({
               </Button>
               <Button
                 onClick={() => setConfirmation('openNow')}
-                disabled={!!busy || attendanceOpeningDuration(duration) === null}
+                disabled={!!busy || !canOpenToday || attendanceOpeningDuration(duration) === null}
               >
                 Abrir ahora
               </Button>

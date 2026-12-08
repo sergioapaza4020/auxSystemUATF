@@ -59,7 +59,7 @@ function EnrollmentContent({ idEnrollment, canReadGrades }: { idEnrollment: numb
     enrollment?.idEnrollment,
   );
 
-  const showsStudentGrades = enrollment?.role === UserRole.STUDENT && !!enrollment.course.gradeScheme;
+  const showsStudentGrades = enrollment?.role === UserRole.STUDENT;
   const gradesEnrollmentId = showsStudentGrades && canReadGrades ? enrollment.idEnrollment : null;
 
   const {

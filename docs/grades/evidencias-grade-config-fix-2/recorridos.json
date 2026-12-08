@@ -1,0 +1,64 @@
+{
+  "views": [
+    {
+      "view": "config",
+      "dark": false,
+      "width": 1366,
+      "scrollWidth": 1366,
+      "title": "SIGAD U.A.T.F.",
+      "tourSteps": 6
+    },
+    {
+      "view": "config",
+      "dark": true,
+      "width": 768,
+      "scrollWidth": 768,
+      "title": "SIGAD U.A.T.F."
+    },
+    {
+      "view": "config",
+      "dark": true,
+      "width": 375,
+      "scrollWidth": 375,
+      "title": "SIGAD U.A.T.F.",
+      "escapeClosed": true
+    },
+    {
+      "view": "config",
+      "dark": false,
+      "width": 683,
+      "scrollWidth": 683,
+      "title": "SIGAD U.A.T.F."
+    },
+    {
+      "view": "grades",
+      "dark": false,
+      "width": 1366,
+      "scrollWidth": 1366,
+      "title": "SIGAD U.A.T.F.",
+      "tourSteps": 6
+    },
+    {
+      "view": "grades",
+      "dark": true,
+      "width": 375,
+      "scrollWidth": 360,
+      "title": "SIGAD U.A.T.F."
+    },
+    {
+      "view": "student",
+      "dark": true,
+      "width": 375,
+      "scrollWidth": 360,
+      "title": "SIGAD U.A.T.F."
+    },
+    {
+      "view": "student",
+      "dark": false,
+      "width": 1366,
+      "scrollWidth": 1351,
+      "title": "SIGAD U.A.T.F."
+    }
+  ],
+  "writes": []
+}

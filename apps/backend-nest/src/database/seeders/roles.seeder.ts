@@ -2,7 +2,7 @@ import { Role } from 'src/entities/roles/roles.entity';
 import { Permission } from 'src/entities/permissions/permissions.entity';
 import { In, Repository } from 'typeorm';
 import { RoleSeed } from '../interfaces/roles.interface';
-import { rolesData } from '../data/roles.data';
+import { managedRolePermissionRemovals, rolesData } from '../data/roles.data';
 import { SeedDataError } from '../utils/seed-integrity';
 
 export class RoleSeeder {
@@ -48,8 +48,10 @@ export class RoleSeeder {
         (permission) => !assignedPermissionNames.has(permission.name),
       );
 
-      if (missingPermissions.length > 0) {
-        exists.permissions.push(...missingPermissions);
+      const removed = managedRolePermissionRemovals.get(data.name);
+      const retained = exists.permissions.filter((permission) => !removed?.has(permission.name));
+      if (missingPermissions.length > 0 || retained.length !== exists.permissions.length) {
+        exists.permissions = [...retained, ...missingPermissions];
 
         await this.repository.save(exists);
       }

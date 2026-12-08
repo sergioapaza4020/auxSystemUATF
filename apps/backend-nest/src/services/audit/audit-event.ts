@@ -32,6 +32,8 @@ const fields = {
     nameDigest: 'digest',
     descriptionDigest: 'digest',
     assistantPercentage: 'decimal',
+    attendanceEnabled: 'boolean',
+    practicesEnabled: 'boolean',
     criteria: 'criteria',
     courseIds: 'idSet',
   },
@@ -56,6 +58,7 @@ const fields = {
   USER_SESSION: { single: 'boolean', revokedCount: 'count', privilegeScope: 'privilegeScope' },
   PASSWORD_RECOVERY: { reserved: 'boolean', consumed: 'boolean' },
   USER: {
+    adminCareerId: 'id',
     isActive: 'boolean',
     careerId: 'id',
     emailChanged: 'boolean',

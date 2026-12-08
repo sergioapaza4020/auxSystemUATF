@@ -71,7 +71,16 @@ export function hookHarness<T>(renderHook: () => T) {
     return result;
   };
 
-  return { render, unmount: () => effects.forEach((effect) => effect.cleanup?.()) };
+  const unmount = () => effects.forEach((effect) => effect.cleanup?.());
+
+  const replayMountEffects = () => {
+    unmount();
+    effects.length = 0;
+
+    return render();
+  };
+
+  return { render, unmount, replayMountEffects };
 }
 
 export function deferred<T>() {

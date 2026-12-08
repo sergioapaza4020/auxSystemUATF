@@ -16,6 +16,7 @@ import { LogoutDto } from 'src/dtos/sessions/logout.dto';
 import { SessionQueryDto } from 'src/dtos/sessions/session-query.dto';
 import { Permissions } from '@core/decorators/permissions/permissions.decorator';
 import type { JwtPayload } from '@common/types/jwt-payload.type';
+import { hasAcademicScope } from '@common/utils/academic-role-scope';
 import { sessionResponse } from 'src/dtos/sessions/session-response.dto';
 import { assertSameSession } from '@common/utils/assert-same-session';
 
@@ -76,15 +77,16 @@ export class SessionsController {
     return { message: 'Cerraste sesión correctamente.' };
   }
 
-  @Permissions('sessions.revoke-one')
+  @Permissions('sessions.revoke-one', 'academic-scope.revoke-session')
   @Patch('revoke/:idSession')
   async revokeSession(
     @Param('idSession', ParseIntPipe) idSession: number,
     @CurrentUser() user: JwtPayload,
   ) {
-    const session = await this.sessionsService.revokeSessionById(idSession, {
-      idUser: user.idUser,
-    });
+    const revokedBy = { idUser: user.idUser };
+    const session = hasAcademicScope(user)
+      ? await this.sessionsService.revokeSessionById(idSession, revokedBy, user)
+      : await this.sessionsService.revokeSessionById(idSession, revokedBy);
 
     return {
       message: 'La sesión se cerró correctamente.',

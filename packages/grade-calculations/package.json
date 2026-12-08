@@ -3,5 +3,6 @@
   "version": "0.0.0",
   "private": true,
   "main": "index.js",
-  "types": "index.d.ts"
+  "types": "index.d.ts",
+  "scripts": { "test": "node --test" }
 }

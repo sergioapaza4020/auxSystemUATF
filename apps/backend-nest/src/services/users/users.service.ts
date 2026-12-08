@@ -3,9 +3,15 @@ import {
   administrativeMembershipDelta,
   recordAdministrativeChange,
 } from '../audit/administrative-audit';
+import type { JwtPayload } from '@common/types/jwt-payload.type';
+import {
+  assertManagedMember,
+  requireAdministrativeCareer,
+} from '@common/utils/career-administration-scope';
 import { UserUpdateDto } from 'src/dtos/users/users-update.dto';
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -383,14 +389,25 @@ export class UsersService {
     });
   }
 
-  async update(idUser: number, dto: UserUpdateDto, actorId?: number) {
+  async update(idUser: number, dto: UserUpdateDto, actorId?: number, administrator?: JwtPayload) {
     return this.userRepository.manager.transaction(async (manager) => {
+      const idCareer = administrator
+        ? await requireAdministrativeCareer(manager, administrator)
+        : undefined;
+      if (idCareer !== undefined) {
+        if (dto.email !== undefined || dto.username !== undefined || dto.password !== undefined)
+          throw new ForbiddenException(
+            'Las credenciales se gestionan por el flujo de seguridad de la cuenta.',
+          );
+        await assertManagedMember(manager, idCareer, idUser);
+      }
       const repository = manager.getRepository(User);
       const user = await repository.findOne({
         where: { idUser, isActive: true },
         lock: { mode: 'pessimistic_write' },
       });
       if (!user) throw new BadRequestException('No encontramos el usuario solicitado.');
+      if (idCareer !== undefined) await assertManagedMember(manager, idCareer, idUser);
       for (const field of ['email', 'username'] as const) {
         if (dto[field] !== undefined) {
           const duplicate = await repository.findOne({ where: { [field]: dto[field] } });

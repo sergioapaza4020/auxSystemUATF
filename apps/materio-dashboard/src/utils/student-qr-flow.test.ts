@@ -4,6 +4,7 @@ import {
   clearPendingQr,
   parseQrFragment,
   parseQrToken,
+  parseScannedAttendanceQr,
   QR_PENDING_KEY,
   qrLoginDestination,
   savePendingQr,
@@ -18,6 +19,28 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('integrated QR scanner', () => {
+  const origin = 'https://uatf.example';
+  const local = 'http://localhost:3000';
+  const path = '/attendance/qr#t=' + qrToken();
+
+  it('accepts the configured QR host and same-origin QR on localhost', () => {
+    expect(parseScannedAttendanceQr(origin + path, local, origin)).toEqual({ id: 7, token: qrToken() });
+    expect(parseScannedAttendanceQr(local + path, local, null)).toEqual({ id: 7, token: qrToken() });
+  });
+
+  it.each([
+    'https://foreign.example' + path,
+    'https://user@uatf.example' + path,
+    origin + '/login#t=' + qrToken(),
+    origin + '/attendance/qr?next=/login#t=' + qrToken(),
+    origin + path + '&t=' + qrToken(),
+    origin + '/attendance/qr#t=invalid',
+  ])('rejects a QR that is not an attendance link (%s)', (value) => {
+    expect(parseScannedAttendanceQr(value, local, origin)).toBeNull();
+  });
 });
 
 describe('QR entry and temporary login transfer', () => {

@@ -1,7 +1,11 @@
 import type * as React from 'react';
 
-import { Alert, Button, Dialog, DialogTitle } from '@mui/material';
+import { Alert, Autocomplete, Button, Dialog, DialogTitle, TextField } from '@mui/material';
+import type { AutocompleteProps } from '@mui/material';
+
 import { describe, expect, it, vi } from 'vitest';
+
+import type { IGradeItem } from '@/interfaces/grade-items/grade-item.interface';
 
 import { TourLauncher } from '@/components/tours/TourLauncher';
 import { elements, hookHarness } from '@/test-utils/hook-harness';
@@ -79,6 +83,71 @@ describe('Configuration tour in the existing editor', () => {
     expect(launchers()).toHaveLength(0);
     f.harness.unmount();
   });
+});
+
+it('validates duplicates and selects the new contextual type after creation', async () => {
+  const f = setup(false);
+  const custom = { idGradeItem: 50, name: 'Defensa oral', scopeCourseId: 1, isActive: true };
+
+  f.props.onCreateType = vi.fn().mockResolvedValue(custom);
+  f.props.gradeItems.push(custom);
+
+  const field = () =>
+    elements<React.ComponentProps<typeof TextField>>(f.harness.render(), TextField).find(
+      ({ props }) => props.label === 'Nuevo tipo de evaluación',
+    )!;
+
+  const create = () =>
+    elements<ButtonProps>(f.harness.render(), Button).find(({ props }) => props.children === 'Crear tipo')!;
+
+  field().props.onChange!({ target: { value: '  LABORATORIO ' } } as React.ChangeEvent<HTMLInputElement>);
+  expect(field().props.error).toBe(true);
+  expect(create().props.disabled).toBe(true);
+  field().props.onChange!({ target: { value: 'Proyecto' } } as React.ChangeEvent<HTMLInputElement>);
+  await create().props.onClick!();
+  expect(f.props.onCreateType).toHaveBeenCalledWith('Proyecto');
+  const editor = elements<EditorProps>(f.harness.render(), GradeSchemeItemsEditor)[0].props;
+
+  expect(editor.gradeItems).toContain(custom);
+  expect(editor.details).toContainEqual(expect.objectContaining({ gradeItem: { idGradeItem: 50 }, percentage: 0 }));
+});
+
+it('searches beyond 20 options and reuses a global or contextual ID', () => {
+  const f = setup(false);
+
+  const many = Array.from({ length: 24 }, (_, index) => ({
+    idGradeItem: 100 + index,
+    name: `Proyecto ${index}`,
+    isActive: true,
+    scopeCourseId: 1,
+  }));
+
+  const selector = () =>
+    elements<AutocompleteProps<IGradeItem, false, false, false>>(f.harness.render(), Autocomplete)[0].props;
+
+  const base = f.props.gradeItems;
+
+  f.props.gradeItems = [];
+  expect(selector()).toMatchObject({ options: [], noOptionsText: 'No hay tipos disponibles para esta búsqueda' });
+  f.props.gradeItems = [...base, ...many.slice(0, 18)];
+  expect(selector().options).toHaveLength(20);
+  f.props.gradeItems = base;
+
+  f.props.gradeItems = [...f.props.gradeItems, ...many, { idGradeItem: 900, name: 'Examen final', isActive: true }];
+
+  const props = elements<AutocompleteProps<IGradeItem, false, false, false>>(f.harness.render(), Autocomplete)[0].props;
+
+  const matches = props.filterOptions!(props.options.slice(), {
+    inputValue: '  PROYECTO    23 ',
+    getOptionLabel: props.getOptionLabel!,
+  });
+
+  expect(props.options).toHaveLength(26);
+  expect(matches).toEqual([many[23]]);
+  props.onChange!({} as React.SyntheticEvent, many[23], 'selectOption');
+  expect(elements<EditorProps>(f.harness.render(), GradeSchemeItemsEditor)[0].props.details).toContainEqual(
+    expect.objectContaining({ gradeItem: { idGradeItem: many[23].idGradeItem } }),
+  );
 });
 
 describe('Assistant criterion removal and redistribution', () => {

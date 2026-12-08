@@ -44,8 +44,11 @@ import {
   attendanceEnd,
   attendanceDurationHelp,
   attendanceDurationError,
+  attendanceToday,
+  attendanceOpenNowDateError,
 } from '@/utils/attendance-time';
 import { AttendanceSessionBadge } from './AttendanceSessionBadge';
+import { AttendanceStartTimeField } from './AttendanceStartTimeField';
 import { requestCurrentBrowserPosition } from '@/utils/browser-geolocation';
 
 export const AttendanceMap = dynamic(() => import('./AttendanceGeolocationMap'), {
@@ -100,12 +103,14 @@ export function AttendanceGeolocationDialog({
   // No backend defaults exist. These are editable UX suggestions, not saved until confirmation.
   const [radius, setRadius] = useState(String(session.radiusMeters ?? 50));
   const [accuracy, setAccuracy] = useState(String(session.maximumAcceptedAccuracy ?? 50));
-  const [start, setStart] = useState(attendanceLocalTime(session.startsAt));
+  const sessionDate = session.date.slice(0, 10);
+  const [startTime, setStartTime] = useState(attendanceLocalTime(session.startsAt).slice(11));
+  const start = startTime ? `${sessionDate}T${startTime}` : '';
   const [duration, setDuration] = useState(attendanceDuration(session.startsAt, session.endsAt));
   const end = attendanceEnd(start, duration);
 
   const [baseline, setBaseline] = useState(() =>
-    JSON.stringify([latitude, longitude, radius, accuracy, start, duration]),
+    JSON.stringify([latitude, longitude, radius, accuracy, startTime, duration]),
   );
 
   const [busy, setBusy] = useState<Action | 'save' | 'refresh' | null>(null);
@@ -115,7 +120,7 @@ export function AttendanceGeolocationDialog({
   const [locationMessage, setLocationMessage] = useState('');
   const [validation, setValidation] = useState('');
   const locationRequest = useRef(0);
-  const snapshot = JSON.stringify([latitude, longitude, radius, accuracy, start, duration]);
+  const snapshot = JSON.stringify([latitude, longitude, radius, accuracy, startTime, duration]);
   const dirty = draft && snapshot !== baseline;
   const disabled = !draft || !canUpdate || !!busy;
 
@@ -127,7 +132,7 @@ export function AttendanceGeolocationDialog({
     setLongitude(session.longitude ?? null);
     setRadius(String(session.radiusMeters ?? 50));
     setAccuracy(String(session.maximumAcceptedAccuracy ?? 50));
-    setStart(attendanceLocalTime(session.startsAt));
+    setStartTime(attendanceLocalTime(session.startsAt).slice(11));
     setDuration(attendanceDuration(session.startsAt, session.endsAt));
   }, [
     draft,
@@ -260,7 +265,7 @@ export function AttendanceGeolocationDialog({
         const lon = saved.longitude ?? null;
         const rad = String(saved.radiusMeters ?? 50);
         const acc = String(saved.maximumAcceptedAccuracy ?? 50);
-        const from = data.startsAt === undefined ? start : attendanceLocalTime(saved.startsAt);
+        const from = data.startsAt === undefined ? startTime : attendanceLocalTime(saved.startsAt).slice(11);
 
         const minutes =
           data.startsAt === undefined ? duration : attendanceDuration(saved.startsAt, saved.endsAt) || duration;
@@ -269,7 +274,7 @@ export function AttendanceGeolocationDialog({
         setLongitude(lon);
         setRadius(rad);
         setAccuracy(acc);
-        setStart(from);
+        setStartTime(from);
         setDuration(minutes);
         setBaseline(JSON.stringify([lat, lon, rad, acc, from, minutes]));
       } else setBaseline(snapshot);
@@ -305,6 +310,12 @@ export function AttendanceGeolocationDialog({
       }
 
       if (action === 'openNow') {
+        if (sessionDate !== attendanceToday()) {
+          setValidation(attendanceOpenNowDateError);
+
+          return;
+        }
+
         const minutes = attendanceOpeningDuration(duration);
 
         if (minutes === null) {
@@ -377,6 +388,7 @@ export function AttendanceGeolocationDialog({
   };
 
   const complete = !!config();
+  const canOpenToday = sessionDate === attendanceToday();
 
   const openNowComplete =
     attendanceOpeningDuration(duration) !== null &&
@@ -498,19 +510,13 @@ export function AttendanceGeolocationDialog({
                     inputProps={{ min: 1, max: 2147483647, step: 1 }}
                     helperText='Se rechazarán ubicaciones cuya precisión reportada supere este valor.'
                   />
-                  <Typography variant='body2'>
-                    Horario de Bolivia · America/La_Paz (UTC−04:00). El inicio define la fecha académica.
-                  </Typography>
-                  <TextField
-                    label='Fecha y hora de inicio'
-                    type='datetime-local'
-                    value={start}
+                  <AttendanceStartTimeField
+                    date={sessionDate}
+                    value={startTime}
                     disabled={disabled}
-                    inputProps={{ min: draft ? attendanceLocalTime(new Date().toISOString()) : undefined }}
-                    InputLabelProps={{ shrink: true }}
-                    onChange={(event) => setStart(event.target.value)}
-                    helperText='Para iniciar inmediatamente, utiliza Abrir ahora.'
+                    onChange={setStartTime}
                   />
+                  {draft && !canOpenToday && <Typography variant='caption'>{attendanceOpenNowDateError}</Typography>}
                   <TextField
                     label='Duración de la asistencia (minutos)'
                     type='number'
@@ -582,7 +588,7 @@ export function AttendanceGeolocationDialog({
               <Button
                 variant='contained'
                 onClick={() => setConfirmation('openNow')}
-                disabled={!!busy || dirty || !openNowComplete}
+                disabled={!!busy || dirty || !openNowComplete || !canOpenToday}
               >
                 Abrir ahora
               </Button>

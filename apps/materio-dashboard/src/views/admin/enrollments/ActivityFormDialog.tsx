@@ -18,6 +18,7 @@ interface ActivityFormDialogProps {
   activity: IActivity | null;
   idGradeSchemeDetail: number;
   creationNotice?: string;
+  participationLocked?: boolean;
 
   onClose: () => void;
   onCreate: (data: IActivityCreate) => Promise<unknown>;
@@ -30,6 +31,7 @@ export function ActivityFormDialog({
   activity,
   idGradeSchemeDetail,
   creationNotice,
+  participationLocked,
   onClose,
   onCreate,
   onUpdate,
@@ -66,10 +68,22 @@ export function ActivityFormDialog({
     setFormData(data);
   }, []);
 
+  const lockParticipation = !!activity && participationLocked;
   const isValid = !!formData.name.trim() && !!formData.dueDate;
 
   const handleSubmit = async () => {
     if (!isValid) return;
+
+    const options = {
+      ...(!lockParticipation &&
+      formData.countsTowardGrade !== undefined &&
+      formData.countsTowardGrade !== (activity?.countsTowardGrade ?? true)
+        ? { countsTowardGrade: formData.countsTowardGrade }
+        : {}),
+      ...(formData.includeInReport !== undefined && formData.includeInReport !== (activity?.includeInReport ?? true)
+        ? { includeInReport: formData.includeInReport }
+        : {}),
+    };
 
     try {
       if (activity) {
@@ -77,6 +91,7 @@ export function ActivityFormDialog({
           name: formData.name.trim(),
           description: formData.description.trim() || undefined,
           dueDate: formData.dueDate,
+          ...options,
         });
       } else {
         await onCreate({
@@ -84,6 +99,7 @@ export function ActivityFormDialog({
           name: formData.name.trim(),
           description: formData.description.trim() || undefined,
           dueDate: formData.dueDate,
+          ...options,
         });
       }
 
@@ -127,7 +143,7 @@ export function ActivityFormDialog({
           pb: 4,
         }}
       >
-        <ActivityForm initialValue={activity} onChange={handleFormChange} />
+        <ActivityForm initialValue={activity} participationLocked={lockParticipation} onChange={handleFormChange} />
         {!activity && creationNotice && (
           <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
             {creationNotice}

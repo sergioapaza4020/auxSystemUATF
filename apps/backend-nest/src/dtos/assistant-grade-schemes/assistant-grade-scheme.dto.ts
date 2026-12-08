@@ -1,7 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
+  IsBoolean,
+  ValidateIf,
   IsInt,
+  IsDefined,
+  IsISO8601,
   IsNumber,
   IsOptional,
   IsString,
@@ -53,6 +57,16 @@ export class AssistantGradeSchemeDetailDto {
 }
 
 export class AssistantGradeSchemeCreateDto {
+  @ApiPropertyOptional({ default: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  attendanceEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  practicesEnabled?: boolean;
+
   @ApiProperty({
     minimum: 0,
     maximum: 100,
@@ -88,6 +102,21 @@ export class AssistantGradeSchemeCreateDto {
 }
 
 export class AssistantGradeSchemeUpdateDto {
+  @ApiPropertyOptional({ default: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  attendanceEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  practicesEnabled?: boolean;
+
+  @ApiProperty({ description: 'Valor updatedAt recibido al consultar el esquema' })
+  @IsDefined()
+  @IsISO8601({ strict: true })
+  expectedUpdatedAt?: string;
+
   @ApiPropertyOptional({ type: [Number], description: 'Criterios a archivar explícitamente' })
   @IsOptional()
   @IsArray()

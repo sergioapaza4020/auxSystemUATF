@@ -29,6 +29,8 @@ interface ActivityManagementDialogProps {
   activities: IActivity[];
   gradeItemName: string;
   idGradeSchemeDetail: number;
+  participationLocked?: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onCreate: (data: IActivityCreate) => Promise<unknown>;
   onUpdate: (idActivity: number, data: IActivityUpdate) => Promise<unknown>;
@@ -42,6 +44,8 @@ export function ActivityManagementDialog({
   activities,
   gradeItemName,
   idGradeSchemeDetail,
+  participationLocked,
+  readOnly,
   onClose,
   onCreate,
   onUpdate,
@@ -100,6 +104,11 @@ export function ActivityManagementDialog({
             pb: 4,
           }}
         >
+          {readOnly && (
+            <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+              Registro de prácticas no habilitado para esta materia.
+            </Typography>
+          )}
           {loading ? (
             <Stack alignItems='center' justifyContent='center' spacing={2} sx={{ minHeight: 180 }}>
               <CircularProgress size={32} />
@@ -145,7 +154,7 @@ export function ActivityManagementDialog({
                   activity={activity}
                   position={index + 1}
                   divider={index < activities.length - 1}
-                  disabled={saving}
+                  disabled={saving || readOnly}
                   onEdit={() => handleEdit(activity)}
                   onDelete={() => onDelete(activity.idActivity)}
                 />
@@ -172,7 +181,7 @@ export function ActivityManagementDialog({
           </Button>
 
           {activities.length > 0 && (
-            <Button variant='contained' startIcon={<AddIcon />} onClick={handleCreate} disabled={saving}>
+            <Button variant='contained' startIcon={<AddIcon />} onClick={handleCreate} disabled={saving || readOnly}>
               Nueva actividad
             </Button>
           )}
@@ -183,6 +192,7 @@ export function ActivityManagementDialog({
         open={formOpen}
         saving={saving}
         activity={editingActivity}
+        participationLocked={participationLocked}
         idGradeSchemeDetail={idGradeSchemeDetail}
         onClose={handleCloseForm}
         onCreate={onCreate}

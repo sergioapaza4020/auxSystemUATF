@@ -85,14 +85,7 @@ export default function AttendancePage() {
 
   const snackbar = useSnackbar();
   const { user } = useAuth();
-  const canSave = hasPermission(user, 'attendance.save');
-  const canCreate = hasPermission(user, 'attendance.session.create');
   const canOpen = hasPermission(user, 'attendance.session.get-one');
-
-  const canImport =
-    canSave &&
-    hasPermission(user, 'attendance.session.get-by-enrollment') &&
-    hasPermission(user, 'enrollment.get-students-by-enrollment');
 
   const [importOpen, setImportOpen] = useState(false);
 
@@ -121,6 +114,15 @@ export default function AttendancePage() {
     saveSessionAttendances,
     session,
   } = useAttendances(idEnrollment);
+
+  const attendanceDisabled = enrollment?.attendanceEnabled === false;
+  const canSave = !attendanceDisabled && hasPermission(user, 'attendance.save');
+  const canCreate = !attendanceDisabled && hasPermission(user, 'attendance.session.create');
+
+  const canImport =
+    canSave &&
+    hasPermission(user, 'attendance.session.get-by-enrollment') &&
+    hasPermission(user, 'enrollment.get-students-by-enrollment');
 
   const historyNotification = useRef(snackbar);
 
@@ -253,7 +255,7 @@ export default function AttendancePage() {
       window.removeEventListener('focus', refresh);
     };
   }, [attendanceTourRunning, combined, selected?.idAttendanceSession, selected?.state, openingSession]);
-  const editable = canEditAttendance(selected);
+  const editable = !attendanceDisabled && canEditAttendance(selected);
 
   const geoMarks = roster.geographicStudentIds;
 
@@ -271,6 +273,10 @@ export default function AttendancePage() {
   );
 
   const [tab, setTab] = useState(0);
+
+  useEffect(() => {
+    if (attendanceDisabled) setTab(1);
+  }, [attendanceDisabled]);
   const [editingConfig, setEditingConfig] = useState(false);
   const [historyAction, setHistoryAction] = useState<{ kind: 'delete' | 'update'; idSession: number } | null>(null);
   const [historyDate, setHistoryDate] = useState('');
@@ -544,11 +550,16 @@ export default function AttendancePage() {
         studentCount={roster.total}
         onBack={() => requestAction({ kind: 'back' })}
       />
+      {attendanceDisabled && (
+        <Alert severity='info' sx={{ mb: 2, color: 'text.primary' }}>
+          Control de asistencia no habilitado para esta materia. Puedes consultar las sesiones y marcas existentes.
+        </Alert>
+      )}
       {canImport && (
         <Box>
           <Button
             variant='outlined'
-            disabled={saving || openingSession || hasChanges}
+            disabled={attendanceDisabled || saving || openingSession || hasChanges}
             onClick={() => setImportOpen(true)}
           >
             Importar asistencia desde Excel
@@ -602,14 +613,17 @@ export default function AttendancePage() {
                 canCreate={canCreate && canOpen}
                 hasChanges={hasChanges}
                 onEditTopic={
-                  selected && selected.state !== 'CANCELLED' && hasPermission(user, 'attendance.session.update')
+                  !attendanceDisabled &&
+                  selected &&
+                  selected.state !== 'CANCELLED' &&
+                  hasPermission(user, 'attendance.session.update')
                     ? () => setEditingTopic(true)
                     : undefined
                 }
                 onDateChange={setSelectedDate}
                 onCreateSession={() => setCreatingSession(true)}
                 onConfigureQr={
-                  qr
+                  !attendanceDisabled && qr
                     ? () => {
                         setQrPresent(false);
                         setQrDialog(true);
@@ -617,7 +631,10 @@ export default function AttendancePage() {
                     : undefined
                 }
                 onShowQr={
-                  (qr || combined) && selected?.state === 'OPEN' && hasPermission(user, 'attendance.qr.get')
+                  !attendanceDisabled &&
+                  (qr || combined) &&
+                  selected?.state === 'OPEN' &&
+                  hasPermission(user, 'attendance.qr.get')
                     ? () => {
                         setQrPresent(true);
                         if (!combined) setQrDialog(true);
@@ -647,7 +664,9 @@ export default function AttendancePage() {
                         } else setGeoDialog(true);
                       }}
                       disabled={saving || openingSession || hasChanges}
-                      data-tour={(geo || combined) && canOpen ? 'assistant-attendance-geo' : undefined}
+                      data-tour={
+                        !attendanceDisabled && (geo || combined) && canOpen ? 'assistant-attendance-geo' : undefined
+                      }
                     >
                       {qr
                         ? 'Ver configuración QR'
@@ -737,7 +756,9 @@ export default function AttendancePage() {
                   </Typography>
                   <Typography color='text.secondary'>
                     {roster.total
-                      ? 'Crea una sesión o abre una del historial para tomar asistencia.'
+                      ? attendanceDisabled
+                        ? 'Abre una sesión del historial para consultar sus registros.'
+                        : 'Crea una sesión o abre una del historial para tomar asistencia.'
                       : 'No hay estudiantes matriculados en esta materia.'}
                   </Typography>
                 </Paper>
@@ -758,7 +779,7 @@ export default function AttendancePage() {
               permissionWeight={permissionConfig.weight}
               configLoading={permissionConfig.loading}
               configError={permissionConfig.error}
-              canEditConfig={canEditConfig}
+              canEditConfig={!attendanceDisabled && canEditConfig}
               disabled={saving || openingSession || !canOpen}
               onOpenSession={(idSession) => requestAction({ kind: 'open', idSession })}
               onViewHistory={() => setTab(1)}
@@ -769,6 +790,7 @@ export default function AttendancePage() {
       </Box>
       <Box role='tabpanel' id='attendance-panel-1' aria-labelledby='attendance-tab-1' hidden={tab !== 1}>
         <AttendanceHistory
+          readOnly={attendanceDisabled}
           sessions={sessions}
           meta={historyMeta}
           onRefresh={() => {
@@ -778,7 +800,7 @@ export default function AttendancePage() {
           onPageChange={(page) => changeHistoryQuery({ page })}
           onLimitChange={(limit) => changeHistoryQuery({ limit })}
           onEditDate={
-            hasPermission(user, 'attendance.session.update')
+            !attendanceDisabled && hasPermission(user, 'attendance.session.update')
               ? (idSession, date) => {
                   setHistoryDate(date);
                   setHistoryAction({ kind: 'update', idSession });
@@ -786,7 +808,7 @@ export default function AttendancePage() {
               : undefined
           }
           onDeleteSession={
-            hasPermission(user, 'attendance.session.delete')
+            !attendanceDisabled && hasPermission(user, 'attendance.session.delete')
               ? (idSession) => setHistoryAction({ kind: 'delete', idSession })
               : undefined
           }
@@ -904,7 +926,7 @@ export default function AttendancePage() {
           }}
         />
       )}
-      {editingConfig && canEditConfig && permissionConfig.weight !== null && (
+      {editingConfig && !attendanceDisabled && canEditConfig && permissionConfig.weight !== null && (
         <AttendancePermissionDialog
           idCourse={enrollment.course.idCourse}
           idEnrollment={idEnrollment}

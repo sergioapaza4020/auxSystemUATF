@@ -169,7 +169,7 @@ function TourControls({ id, userId, sessionId, pathname, onRunningChange }: Scre
       userId,
       sessionId,
       dialog:
-        id === 'assistant-course-configuration'
+        id === 'assistant-course-configuration' || id === 'admin-roles-permissions'
           ? (anchor.current?.closest<HTMLElement>('[role="dialog"]') ?? null)
           : null,
       loading,

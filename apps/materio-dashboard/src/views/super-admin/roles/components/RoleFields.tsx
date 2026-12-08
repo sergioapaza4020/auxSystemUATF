@@ -1,19 +1,20 @@
 'use client';
 
-import { Stack, TextField, Typography } from '@mui/material';
+import { Box, Stack, TextField, Typography } from '@mui/material';
 
 import type { IRoleCreate } from '@/interfaces/roles/role.interface';
 import type { IPermission } from '@/interfaces/permissions/permission.interface';
 import { GroupedPermissionSelector } from './GroupedPermissionSelector';
 
 interface RoleFieldsProps {
+  guidePermissions?: boolean;
   form: IRoleCreate;
   permissions: IPermission[];
   loadingPermissions: boolean;
   updateField: (field: keyof IRoleCreate, value: string | string[]) => void;
 }
 
-export function RoleFields({ form, permissions, loadingPermissions, updateField }: RoleFieldsProps) {
+export function RoleFields({ guidePermissions, form, permissions, loadingPermissions, updateField }: RoleFieldsProps) {
   return (
     <Stack spacing={3} sx={{ pt: 1 }}>
       <TextField
@@ -36,11 +37,13 @@ export function RoleFields({ form, permissions, loadingPermissions, updateField 
       ) : permissions.length === 0 ? (
         <Typography color='text.secondary'>No hay permisos disponibles.</Typography>
       ) : (
-        <GroupedPermissionSelector
-          permissions={permissions}
-          selectedPermissionNames={form.permissionNames}
-          onChange={(names) => updateField('permissionNames', names)}
-        />
+        <Box data-tour={guidePermissions ? 'admin-roles-permissions' : undefined}>
+          <GroupedPermissionSelector
+            permissions={permissions}
+            selectedPermissionNames={form.permissionNames}
+            onChange={(names) => updateField('permissionNames', names)}
+          />
+        </Box>
       )}
     </Stack>
   );
