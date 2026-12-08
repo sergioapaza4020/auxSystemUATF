@@ -1,0 +1,48 @@
+image: node:24.14.1
+
+stages:
+- quality
+- build
+
+variables:
+  PNPM_VERSION: "10.33.0"
+  HUSKY: "0"
+  PNPM_STORE_DIR: "$CI_PROJECT_DIR/.pnpm-store"
+
+workflow:
+  rules:
+  # Merge Requests
+  - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+  # Ramas principales
+  - if: '$CI_COMMIT_BRANCH =~ /^(main|dev|test)$/'
+
+  # Otras ramas: no ejecutar
+  - when: never
+
+default:
+  before_script:
+  - npm install --global pnpm@${PNPM_VERSION}
+  - pnpm config set store-dir .pnpm-store
+  - pnpm install --frozen-lockfile
+
+  cache:
+    key:
+      files:
+      - pnpm-lock.yaml
+    paths:
+    - .pnpm-store/
+    policy: pull-push
+
+quality-checks:
+  stage: quality
+  script:
+  - pnpm lint
+  - pnpm test
+
+build-apps:
+  stage: build
+  needs:
+  - quality-checks
+  script:
+  - pnpm build

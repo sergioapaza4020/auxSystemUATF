@@ -98,11 +98,31 @@ Los paquetes bajo `packages/` comparten lógica entre las aplicaciones; la insta
 
 ### 2. Clonar e instalar
 
-```bash
+El código fuente del proyecto se encuentra disponible en **GitHub** y **GitLab**. Ambos repositorios se mantienen sincronizados, por lo que puede utilizarse cualquiera de las dos plataformas para obtener el proyecto.
+
+**Opción A — Clonar desde GitHub**
+
+```shell
 git clone https://github.com/sergioapaza4020/auxSystemUATF.git
+```
+
+**Opción B — Clonar desde GitLab**
+
+```shell
+git clone https://gitlab.com/Zergio23/auxsystemuatf.git auxSystemUATF
+```
+
+Una vez clonado el repositorio, ingresar al directorio del proyecto e instalar las dependencias:
+
+```shell
 cd auxSystemUATF
 pnpm install
 ```
+
+**Requisitos previos:** Node.js 24.14.1 y PNPM 10.33.0.
+
+El proyecto utiliza un monorepositorio administrado mediante PNPM Workspaces y Turborepo.
+---
 
 ### 3. Configurar el entorno
 
