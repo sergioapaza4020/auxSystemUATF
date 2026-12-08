@@ -1,3 +1,17 @@
+## [1.8.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.7.0...v1.8.0) (2026-12-08)
+
+### Features
+
+* add a lot of things ([aaa1b33](https://github.com/sergioapaza4020/auxSystemUATF/commit/aaa1b336f0ac202637f674446e6a43196f8c9ab6))
+* add last changes ([0cb0326](https://github.com/sergioapaza4020/auxSystemUATF/commit/0cb03262d292540a8addae69a41ac9e9cb38907d))
+* add readme changes ([758117d](https://github.com/sergioapaza4020/auxSystemUATF/commit/758117d2c2ae9d5495cfe981add22a7a1026a731))
+* **tour:** add tour to main pages ([2fbcb2d](https://github.com/sergioapaza4020/auxSystemUATF/commit/2fbcb2d903b972c28b40e6cee7dd993ba9af6c96))
+
+### Bug Fixes
+
+* resolve readme ([0fcb504](https://github.com/sergioapaza4020/auxSystemUATF/commit/0fcb504768df48a96eb599f6bf1d05e6bdeb6b4a))
+* test files 2 ([a639db2](https://github.com/sergioapaza4020/auxSystemUATF/commit/a639db272762d3e3b3ce2aa3c39b203132ea159c))
+
 ## [1.7.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.6.0...v1.7.0) (2026-12-04)
 
 ### Features
