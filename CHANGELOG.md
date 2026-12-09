@@ -1,3 +1,16 @@
+## [1.9.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.8.0...v1.9.0) (2026-12-09)
+
+### Features
+
+* **docker:** fix dockerfiles and final changes ([01198d7](https://github.com/sergioapaza4020/auxSystemUATF/commit/01198d7af47b9c8a7229ebe3d68e4f52189979a4))
+* **generator:** replace users generator from python to ts ([2ffb573](https://github.com/sergioapaza4020/auxSystemUATF/commit/2ffb5731b4983a42ae325e703e07a001240371bb))
+
+### Bug Fixes
+
+* **docker:** resolve backend dockerfile ([87f0962](https://github.com/sergioapaza4020/auxSystemUATF/commit/87f0962102e089d6c3851ed2db75f3a50ead239b))
+* resolve readme ([8f538d1](https://github.com/sergioapaza4020/auxSystemUATF/commit/8f538d1f5d01ef47bf919048e6f870d2799f8754))
+* resolve readme 2 ([869f95e](https://github.com/sergioapaza4020/auxSystemUATF/commit/869f95e6bc979be9fb094955381e2881166e38c2))
+
 ## [1.8.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.7.0...v1.8.0) (2026-12-08)
 
 ### Features
