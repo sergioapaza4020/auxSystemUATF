@@ -22,7 +22,10 @@ vi.mock('react', async () => ({
   useCallback: vi.fn(),
   useMemo: vi.fn(),
 }));
-vi.mock('@/api/attendances.service', () => ({ getMyStudentAttendance: vi.fn() }));
+vi.mock('@/api/attendances.service', () => ({ getMyStudentAttendance: vi.fn(), getMyAttendanceHistory: vi.fn() }));
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({ user: { idUser: 5, roles: ['STUDENT'], permissions: ['enrollment.get-my-enrollment'] } }),
+}));
 
 const enrollment: IEnrollment = {
   idEnrollment: 20,
@@ -119,7 +122,7 @@ describe('check-in academic refresh integration', () => {
 });
 
 describe('student enrollment section destinations', () => {
-  it('keeps all four destinations available while grades load or fail', () => {
+  it('keeps existing destinations and the own history available while grades load or fail', () => {
     const parent = hookHarness(() => StudentEnrollmentView({ enrollment, grades: [], loading: true }));
     const tree = parent.render();
     const [navigation] = elements<React.ComponentProps<typeof SectionNavigation>>(tree, SectionNavigation);
@@ -139,6 +142,7 @@ describe('student enrollment section destinations', () => {
 
     expect(navigation.props.items.map(({ label }) => label)).toEqual([
       'Registro de asistencia',
+      'Mis asistencias',
       'Esquema de la materia',
       'Mi rendimiento académico',
       'Mis calificaciones',

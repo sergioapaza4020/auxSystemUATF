@@ -528,6 +528,23 @@ El despliegue del sistema separa los servicios de aplicación de la persistencia
 
 El backend y el worker deben utilizar la misma base de datos y el mismo Redis del entorno correspondiente.
 
+### Servicio de correo electrónico
+
+SIGAD UATF incorpora funcionalidades de correo electrónico para procesos como la verificación de cuentas, recuperación de contraseñas y otras notificaciones habilitadas.
+
+El backend contempla dos mecanismos de envío:
+
+- **SMTP:** utiliza Nodemailer para comunicarse con servidores de correo, como Gmail u otros proveedores compatibles.
+- **API HTTPS:** permite utilizar un proveedor de correo transaccional compatible con la implementación del backend.
+
+La selección se realiza mediante `MAIL_PROVIDER` y las variables de entorno correspondientes.
+
+**Limitación del despliegue:** los servicios web gratuitos de Render restringen las conexiones SMTP salientes por los puertos 25, 465 y 587. Por tanto, para ese entorno se recomienda utilizar el proveedor HTTPS configurado en el backend.
+
+Las credenciales y claves de API deben almacenarse exclusivamente como variables privadas del servidor. No deben exponerse mediante variables `NEXT_PUBLIC_*` ni incluirse en el repositorio.
+
+Para más información, consultar la [guía de despliegue](docs/deployment.md).
+
 ### Configuración de despliegue
 
 Antes de publicar una versión se deben verificar:

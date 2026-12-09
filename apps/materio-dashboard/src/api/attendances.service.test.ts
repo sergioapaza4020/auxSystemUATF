@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   updateAttendanceSessionTopic,
+  getMyAttendanceHistory,
   getQrContext,
   checkInWithQr,
   getMyQrMark,
@@ -250,3 +251,14 @@ it.each(['Introducción a Git', null])(
     expect(instance.patch).toHaveBeenLastCalledWith('/attendances/sessions/7/topic', { topic });
   },
 );
+
+it('loads only the enrollment history with server filters and cancellation through the existing client', async () => {
+  const response = { data: [], meta: { page: 2, limit: 10, total: 0, totalPages: 0 } };
+
+  vi.mocked(instance.get).mockResolvedValueOnce({ data: response });
+  const signal = new AbortController().signal;
+  const query = { page: 2, limit: 10, mode: 'GEOLOCATION_QR' as const, method: 'MANUAL' as const };
+
+  expect(await getMyAttendanceHistory(7, query, signal)).toBe(response);
+  expect(instance.get).toHaveBeenLastCalledWith('/attendances/student/my/7/history', { params: query, signal });
+});

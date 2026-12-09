@@ -157,7 +157,7 @@ export function AttendanceStudentRow({
             {onContingency && !isProtectedAttendance(record?.registrationMethod) && (
               <TableAction
                 intent={record ? 'edit' : 'assign'}
-                label={record ? 'Corregir contingencia' : 'Registrar contingencia'}
+                label={record ? 'Corregir registro manual' : 'Registrar manualmente'}
                 disabled={disabled}
                 onClick={onContingency}
                 data-tour={!disabled ? 'assistant-attendance-manual' : undefined}
