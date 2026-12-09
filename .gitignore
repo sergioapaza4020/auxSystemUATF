@@ -39,7 +39,6 @@ yarn-error.log*
 
 # Generated test datasets
 tools/test-data/output/
-tools/test-data/venv/
 
 /work
 /apps/*/docs

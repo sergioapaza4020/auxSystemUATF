@@ -179,121 +179,36 @@ pnpm --filter aux-system-uatf-backend worker:dev
 
 ## 🧪 Herramientas y generación de datos de prueba
 
-El proyecto incluye herramientas auxiliares desarrolladas en **Python** para generar datos sintéticos destinados a pruebas funcionales, importaciones masivas y evaluaciones de rendimiento.
-
-Estas herramientas se encuentran en el directorio [`tools/test-data/`](tools/test-data/).
+El generador crea **10.000 usuarios sintéticos** por defecto para pruebas funcionales, importaciones masivas y evaluaciones de rendimiento. Usa TypeScript con `tsx`, Faker con la configuración regional española para nombres y apellidos, ExcelJS para los libros y la API de archivos de Node.js para el CSV.
 
 ### 📂 Estructura
 
 ```text
 tools/
 └── test-data/
-    ├── requirements.txt
-    ├── generate_users.py
-    ├── .venv/                   # Entorno virtual local
-    └── output/                  # Archivos generados
+    ├── generate-users.ts
+    ├── generate-users.test.ts
+    └── output/                  # Archivos generados, excluidos de Git
 ```
-
-> [!NOTE]
-> El generador utiliza Python y sus propias dependencias. No necesita ejecutarse mediante PNPM ni Turborepo.
->
-> El directorio `output/` está excluido del control de versiones mediante `.gitignore`. El entorno virtual también debe mantenerse fuera del repositorio.
-
-### 👥 Generador de usuarios
-
-El generador crea **10.000 usuarios sintéticos**, con identificadores únicos y datos preparados para probar la importación masiva de usuarios del sistema.
-
-<div align="center">
-
-| Característica | Configuración |
-| :--- | :--- |
-| 🐍 Lenguaje | Python |
-| 👥 Usuarios generados | **10.000** |
-| 🎲 Semilla aleatoria | `2026` |
-| 🪪 CI | Único por usuario |
-| 🎓 RU | Único por usuario |
-| 📧 Email | `student000001@example.test` y siguientes |
-| 📊 Grupos | A, B, C, D y E |
-| 📁 Formatos | CSV y Excel (`.xlsx`) |
-
-</div>
-
-El generador es reproducible: al utilizar la misma semilla y configuración, produce los mismos datos.
 
 ### 🚀 Instalación y ejecución
 
-<details>
-<summary><strong>1. Crear y activar el entorno virtual</strong></summary>
-
-Desde la raíz del repositorio:
+Con Node.js 24.14.1 y PNPM 10.33.0, ejecuta desde la raíz del monorepositorio:
 
 ```powershell
-cd tools/test-data
-
-python -m venv .venv
+pnpm install --frozen-lockfile
+pnpm generate:users
+pnpm generate:users --total 1000 --seed 2026
+pnpm test:generate:users
 ```
 
-Activar el entorno virtual en **Windows PowerShell**:
+`--total` y `--seed` son independientes y opcionales. `--total` acepta un entero positivo y tiene un valor predeterminado de `10000`. `--seed` acepta un entero desde 0 y tiene un valor predeterminado de `2026`. Ambos argumentos admiten como máximo 4294967295. El consumo de memoria crece con el total solicitado.
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-En Linux o macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-</details>
-
-<details>
-<summary><strong>2. Instalar las dependencias</strong></summary>
-
-Con el entorno virtual activado:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-El generador utiliza `openpyxl` para crear archivos Excel. Los módulos `csv`, `random` y `pathlib` forman parte de la biblioteca estándar de Python.
-
-</details>
-
-<details>
-<summary><strong>3. Ejecutar el generador</strong></summary>
-
-Desde `tools/test-data/`:
-
-```bash
-python generate_users.py
-```
-
-Al terminar, el programa informa:
-
-- Cantidad total de usuarios.
-- Validación de CI únicos.
-- Validación de RU únicos.
-- Validación de correos únicos.
-- Cantidad de usuarios por grupo.
-- Rutas de los archivos generados.
-
-</details>
-
-<details>
-<summary><strong>4. Desactivar el entorno virtual</strong></summary>
-
-```bash
-deactivate
-```
-
-</details>
+La misma semilla, cantidad y versiones de dependencias producen los mismos archivos. Al terminar, el generador informa la semilla, el total, los identificadores y correos únicos, los usuarios por grupo y las rutas escritas.
 
 ### 📦 Archivos generados
 
-El generador crea automáticamente el directorio `output/` y los siguientes archivos:
-
-| Archivo | Registros | Propósito |
+| Archivo | Registros por defecto | Propósito |
 | :--- | ---: | :--- |
 | `master-users.csv` | 10.000 | Dataset maestro con información adicional |
 | `users-100.xlsx` | 100 | Pruebas pequeñas de importación |
@@ -301,34 +216,27 @@ El generador crea automáticamente el directorio `output/` y los siguientes arch
 | `users-5000.xlsx` | 5.000 | Pruebas de importación masiva |
 | `users-10000.xlsx` | 10.000 | Pruebas de carga con el conjunto completo |
 
-Todos se guardan en:
-
-```text
-tools/test-data/output/
-```
+Los archivos se guardan en `tools/test-data/output/`. Cada Excel contiene la cantidad indicada en su nombre y toma los primeros registros del CSV. Si se solicitan menos usuarios que un tamaño de Excel, ese archivo se omite. Por ejemplo, con `--total 1000` se escriben el CSV, `users-100.xlsx` y `users-1000.xlsx`. Por debajo de 100 usuarios se escribe solo el CSV. Los archivos del mismo nombre se reemplazan al generarlos y los Excel de ejecuciones anteriores pueden seguir presentes en el directorio.
 
 ### 📋 Estructura de los Excel
-
-Los archivos Excel contienen únicamente las columnas utilizadas por el generador para las pruebas de importación:
 
 | Nombres | Apellidos | CI | RU | Email |
 | :--- | :--- | :--- | :--- | :--- |
 | Nombre sintético | Apellidos sintéticos | 900000001 | 99000001 | student000001@example.test |
 
-> [!TIP]
-> Los Excel incluyen encabezados en negrita, dimensiones de columna ajustadas y la primera fila congelada para facilitar su inspección.
+La hoja `Usuarios` incluye los encabezados requeridos por la importación masiva, en negrita, con la primera fila congelada y anchos de columna ajustados. CI y RU se guardan como texto.
 
 ### 🗂️ Dataset maestro
 
-`master-users.csv` contiene información adicional para preparar futuras pruebas académicas.
+`master-users.csv` utiliza UTF-8 con BOM para su lectura en Excel y contiene estas columnas:
 
 ```text
 index,name,lastname,ci,ru,email,test_group
 ```
 
-El campo `test_group` organiza los 10.000 usuarios en cinco grupos:
+Los grupos ocupan bloques consecutivos. Cuando el total no es divisible entre cinco, los primeros grupos reciben un registro adicional, empezando por A. Usa el campo `test_group` del CSV para preparar asignaciones a carreras, materias y matrículas.
 
-| Grupo | Usuarios |
+| Grupo | Usuarios por defecto |
 | :---: | ---: |
 | A | 2.000 |
 | B | 2.000 |
@@ -337,41 +245,21 @@ El campo `test_group` organiza los 10.000 usuarios en cinco grupos:
 | E | 2.000 |
 | **Total** | **10.000** |
 
-Estos grupos **no forman parte de los Excel de importación**.
+### ⚙️ Personalización y validaciones
 
-Se utilizan como referencia para preparar posteriormente asignaciones a carreras, materias y matrículas.
+Usa los argumentos para variar el volumen y los nombres. Aproximadamente el 35 % de los usuarios recibe un segundo nombre. Cada usuario tiene dos apellidos distintos. CI, RU y correo se generan en secuencia a partir del índice, que empieza en 1. Para cambiar los tamaños de los Excel, ajusta `EXCEL_SIZES` en el script.
 
-### ⚙️ Personalización
-
-Las principales constantes del script son:
-
-```python
-SEED = 2026
-TOTAL_USERS = 10_000
-
-CI_BASE = 900_000_000
-RU_BASE = 99_000_000
-
-EXCEL_SIZES = [100, 1_000, 5_000, 10_000]
-```
-
-Es posible modificar los tamaños de los Excel o la cantidad de usuarios.
-
-> [!IMPORTANT]
-> Si se modifica `TOTAL_USERS`, también deben revisarse `EXCEL_SIZES` y la lógica de distribución de grupos, que actualmente está diseñada para cinco grupos de 2.000 usuarios.
->
-> El script valida que los CI, RU y correos sean únicos y que los campos obligatorios no estén vacíos.
+El generador comprueba el total, la unicidad de CI, RU y correo, los campos obligatorios, los grupos y los tamaños de los Excel. Los libros respetan el límite de 5 MiB de la importación. Si se produce un error, el comando muestra el motivo y termina con un código distinto de cero.
 
 ### 🛡️ Seguridad y buenas prácticas
 
 > [!WARNING]
 > **Uso exclusivo en desarrollo y pruebas.**
 >
-> - Los usuarios son sintéticos y no representan registros institucionales.
-> - No importar estos archivos en una base de datos de producción.
-> - Utilizar PostgreSQL aislado para pruebas de carga e importaciones.
-> - No incluir archivos generados ni entornos virtuales en el repositorio.
-> - No utilizar los resultados como métricas de rendimiento de producción.
+> - Los usuarios son sintéticos y los correos utilizan el dominio reservado `example.test`.
+> - Realiza las pruebas de importación y carga con un PostgreSQL aislado de producción.
+> - Mantén los archivos generados fuera del control de versiones.
+> - Usa los resultados de carga como referencia del entorno de pruebas.
 
 ---
 
