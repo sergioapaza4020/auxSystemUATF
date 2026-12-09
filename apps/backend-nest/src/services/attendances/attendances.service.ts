@@ -50,6 +50,11 @@ import { User } from 'src/entities/users/users.entity';
 import { GradeScheme } from 'src/entities/grade-schemes/grade-schemes.entity';
 import { AttendanceSessionUpdateDto } from 'src/dtos/attendances/attendance-session-update.dto';
 import { AttendanceHistoryQueryDto } from 'src/dtos/attendances/attendance-history-query.dto';
+import {
+  StudentAttendanceHistoryQueryDto,
+  StudentAttendanceHistoryItem,
+} from 'src/dtos/attendances/student-attendance-history.dto';
+import { attendanceSessionComputableSql } from '@common/utils/attendance-session-policy';
 import { CourseRelations } from '@common/enums/courseRelations';
 
 import {
@@ -1752,6 +1757,87 @@ export class AttendancesService {
     idStudentEnrollment: number,
   ): Promise<StudentAttendanceResponseDto> {
     return this.summarizeStudentAttendance(idUser, idStudentEnrollment, true);
+  }
+
+  async getMyAttendanceHistory(
+    idUser: number,
+    idEnrollment: number,
+    query: StudentAttendanceHistoryQueryDto = {},
+  ) {
+    const filters = plainToInstance(StudentAttendanceHistoryQueryDto, query);
+    if (
+      validateSync(filters, { whitelist: true, forbidNonWhitelisted: true }).length ||
+      (filters.from && filters.to && filters.from > filters.to)
+    )
+      throw new BadRequestException('Filtros de historial inválidos');
+    const student = await this.enrollmentRepository.findOne({
+      where: { idEnrollment, user: { idUser }, role: CourseRelations.STUDENT },
+      relations: { course: true, semester: true },
+    });
+    if (!student?.course || !student.semester)
+      throw new ForbiddenException('Solo puedes consultar el historial de tu propia matrícula');
+    const now = new Date();
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 10;
+    return this.attendanceSessionRepository.manager.transaction(
+      'REPEATABLE READ',
+      async (manager) => {
+        const computable = attendanceSessionComputableSql('session');
+        const builder = manager
+          .getRepository(AttendanceSession)
+          .createQueryBuilder('session')
+          .innerJoin('session.assistantEnrollment', 'assistant')
+          .leftJoinAndSelect('session.attendances', 'own', 'own.id_enrollment = :studentId', {
+            studentId: idEnrollment,
+          })
+          .where('assistant.id_course = :courseId', { courseId: student.course.idCourse })
+          .andWhere('assistant.id_semester = :semesterId', {
+            semesterId: student.semester.idSemester,
+          })
+          .andWhere('assistant.role = :assistantRole', { assistantRole: CourseRelations.ASSISTANT })
+          .andWhere(`(own.id_attendance IS NOT NULL OR ${computable})`, { attendanceNow: now });
+        if (filters.from) builder.andWhere('session.date >= :from', { from: filters.from });
+        if (filters.to) builder.andWhere('session.date <= :to', { to: filters.to });
+        if (filters.mode) builder.andWhere('session.mode = :mode', { mode: filters.mode });
+        if (filters.method)
+          builder.andWhere('own.registration_method = :method', { method: filters.method });
+        if (filters.status) {
+          builder.andWhere(
+            filters.status === AttendanceStatus.ABSENT
+              ? `(own.status = :status OR (own.id_attendance IS NULL AND ${computable}))`
+              : 'own.status = :status',
+            { status: filters.status },
+          );
+        }
+        const [sessions, total] = await builder
+          .orderBy('session.date', 'DESC')
+          .addOrderBy('session.startsAt', 'DESC', 'NULLS LAST')
+          .addOrderBy('session.idAttendanceSession', 'DESC')
+          .skip((page - 1) * limit)
+          .take(limit)
+          .getManyAndCount();
+        const data: StudentAttendanceHistoryItem[] = sessions.map((session) => {
+          const mark = session.attendances[0];
+          const isComputable = isAttendanceSessionComputable(session, now);
+          return {
+            idAttendanceSession: session.idAttendanceSession,
+            date: attendanceDateValue(session.date),
+            startsAt: session.startsAt,
+            endsAt: session.endsAt,
+            mode: session.mode,
+            sessionState: getAttendanceSessionState(session, now),
+            status: mark?.status ?? null,
+            hasRecord: !!mark,
+            isImplicitAbsence: !mark && isComputable,
+            isComputable,
+            registrationMethod: mark?.registrationMethod ?? null,
+            markedAt: mark?.markedAt ?? null,
+            topic: session.topic ?? null,
+          };
+        });
+        return { data, meta: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+      },
+    );
   }
 
   private async summarizeStudentAttendance(

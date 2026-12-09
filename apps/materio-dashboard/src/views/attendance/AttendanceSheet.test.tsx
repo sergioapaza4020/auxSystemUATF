@@ -123,7 +123,7 @@ describe('combined unified sheet', () => {
 
     expect(result).toContain('Pendiente');
     expect(result).toContain('Ausentes');
-    expect(result).toContain('Registrar contingencia');
+    expect(result).toContain('Registrar manualmente');
     expect(result).not.toContain('Marcar todos');
     expect(result).not.toContain('Guardar asistencia');
     expect(result).not.toContain('Eliminar');
@@ -147,7 +147,7 @@ describe('combined unified sheet', () => {
 
       expect(result).toContain('Manual');
       expect(result).toContain('Incidencia verificada en aula');
-      expect(result).toContain('Corregir contingencia');
+      expect(result).toContain('Corregir registro manual');
       if (status === AttendanceStatus.ABSENT) expect(result).toContain('Ausente (explícito)');
     },
   );
@@ -168,7 +168,7 @@ describe('combined unified sheet', () => {
     });
 
     expect(result).toContain('QR + ubicación');
-    expect(result).not.toContain('Corregir contingencia');
+    expect(result).not.toContain('Corregir registro manual');
   });
 });
 

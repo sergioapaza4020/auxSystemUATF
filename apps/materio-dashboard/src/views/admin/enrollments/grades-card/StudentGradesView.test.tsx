@@ -14,7 +14,10 @@ import type { IGradeScheme } from '@/interfaces/grade-schemes/grade-scheme.inter
 import { UserRole } from '@/enums/userRole';
 import { GradeViewToggle } from '../GradeViewToggle';
 
-vi.mock('@/api/attendances.service', () => ({ getMyStudentAttendance: vi.fn() }));
+vi.mock('@/api/attendances.service', () => ({ getMyStudentAttendance: vi.fn(), getMyAttendanceHistory: vi.fn() }));
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({ user: { idUser: 5, roles: ['STUDENT'], permissions: ['enrollment.get-my-enrollment'] } }),
+}));
 vi.mock('@/views/attendance/StudentAttendanceCheckIn', () => ({ StudentAttendanceCheckIn: () => null }));
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof ReactRuntime>('react');

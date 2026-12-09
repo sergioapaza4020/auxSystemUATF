@@ -1,4 +1,8 @@
 import type {
+  StudentAttendanceHistoryQuery,
+  StudentAttendanceHistoryResponse,
+} from '@/interfaces/attendances/student-attendance-history.interface';
+import type {
   IQrContext,
   IQrCheckInResult,
   IQrOwnMark,
@@ -263,3 +267,15 @@ export const updateAttendanceSessionTopic = async (
       },
     )
   ).data.data;
+
+export const getMyAttendanceHistory = async (
+  idEnrollment: number,
+  query: StudentAttendanceHistoryQuery,
+  signal?: AbortSignal,
+) =>
+  (
+    await instance.get<StudentAttendanceHistoryResponse>(`/attendances/student/my/${idEnrollment}/history`, {
+      params: query,
+      signal,
+    })
+  ).data;

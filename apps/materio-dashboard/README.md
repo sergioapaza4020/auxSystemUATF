@@ -214,3 +214,13 @@ docker compose up --build
 <a href="#inicio">↑ Volver al inicio</a>
 
 </div>
+
+## Mis asistencias del estudiante
+
+Acceso: Mis materias → seleccionar materia → Mis asistencias, dentro de `/dashboard/enrollments/:idEnrollment` (`#enrollment-attendance-history`). `StudentAttendanceHistory` reutiliza el cliente Axios, `useDataTable`, paginación y MUI. Ofrece filtros remotos por fecha, estado, modalidad de sesión y método, restablecimiento, reintento y detalle de solo lectura. Presenta tabla en escritorio y tarjetas en móvil. No muestra controles de modificación.
+
+El historial distingue ausencia explícita de una sesión computable sin marca, y modalidad COMB de método MANUAL. Usa `GET /attendances/student/my/:idEnrollment/history`, nunca el listado de sesiones elegibles. Se actualiza tras el registro del estudiante y permite refresco manual. Cancela solicitudes obsoletas al cambiar de consulta o desmontar. No muestra coordenadas, motivos reservados ni auditoría. Es coherente con la consulta de estado del apartado 4.5.6 del manual, sin modificar el manual externo.
+
+En la planilla combinada del auxiliar, Registrar manualmente/Corregir registro manual abre el diálogo de contingencia existente. Exige motivo y confirmación; conserva los bloqueos y permisos existentes.
+
+La fixture `test/attendance-history-browser` utiliza el componente real con una API sintética aislada para revisión visual local (parámetros `dark=1`, `scenario=empty` y `scenario=error`). No utiliza producción. La comprobación visual mediante el navegador conectado quedó pendiente por falta de acceso de ese navegador al servidor local.
