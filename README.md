@@ -1,4 +1,4 @@
-<a id="inicio"></a>
+ <a id="inicio"></a>
 
 <div align="center">
 
@@ -23,7 +23,7 @@
 
 **Un entorno centralizado para administrar materias, calificaciones, asistencia, informes y trazabilidad académica.**
 
-**[✨ Funcionalidades](#-funcionalidades)** · **[🧰 Tecnologías](#-tecnologías)** · **[🚀 Inicio rápido](#-inicio-rápido)** · **[🐳 Docker](#-docker-compose)** · **[📚 Documentación](#-documentación)**
+[✨ Funcionalidades](#-funcionalidades) · [🧰 Tecnologías](#-tecnologías) · [🚀 Inicio rápido](#-inicio-rápido) · [🐳 Docker](#-docker-compose) · [☁️ Despliegue](#️-despliegue) · [📚 Documentación](#-documentación)
 
 </div>
 
@@ -31,56 +31,107 @@
 
 ## ✨ Funcionalidades
 
+SIGAD UATF centraliza procesos académicos y administrativos relacionados con la gestión de auxiliares de docencia, proporcionando funcionalidades de acuerdo con los roles y permisos asignados a cada usuario.
+
 | Área | Capacidades |
 | :--- | :--- |
-| 👥 **Administración** | Usuarios, roles, permisos, facultades, carreras, materias, semestres y matrículas. |
+| 👥 **Administración** | Gestión de usuarios, roles, permisos, facultades, carreras, materias, semestres y matrículas. |
 | 📝 **Calificaciones** | Prácticas, notas, criterios de evaluación, ponderaciones y gestión individual o masiva. |
-| 📍 **Asistencia** | Sesiones, registro manual, QR, geolocalización y modo combinado. |
+| 📍 **Asistencia** | Sesiones y registros de asistencia manuales, por QR, geolocalización y modo combinado. |
 | 📊 **Informes** | Preparación, generación y descarga de informes académicos. |
 | 📥 **Importaciones** | Procesamiento de datos administrativos y académicos, incluidos trabajos asíncronos. |
-| 🛡️ **Auditoría** | Evidencia transaccional de cambios y consulta autorizada del historial. |
-| 🔐 **Seguridad** | JWT, sesiones, opción «Recuérdame» y controles de acceso. |
+| 🛡️ **Auditoría** | Registro transaccional de cambios y consulta autorizada del historial. |
+| 🔐 **Seguridad** | Autenticación JWT, sesiones, opción «Recuérdame» y controles de acceso. |
+
+La disponibilidad de cada funcionalidad depende de los permisos y del ámbito académico correspondiente.
 
 ## 🧰 Tecnologías
 
 | Capa | Tecnologías |
-| :---: | :--- |
+| :--- | :--- |
 | **Frontend** | Next.js 14 · React 18 · MUI v5 · Materio · Axios |
 | **Backend** | NestJS 11 · TypeORM · PostgreSQL |
-| **Procesos** | Redis · BullMQ · Worker NestJS |
-| **Monorepo** | PNPM Workspaces · Turborepo · TypeScript |
+| **Procesamiento asíncrono** | Redis · BullMQ · Worker NestJS |
+| **Monorepositorio** | PNPM Workspaces · Turborepo · TypeScript |
 | **Calidad** | Jest · Vitest · ESLint · Prettier |
-| **Infraestructura** | Docker Compose · GitLab CI/CD *(por configurar)* |
+| **Contenedores** | Docker · Docker Compose |
+| **CI/CD** | GitHub Actions · GitLab CI/CD · Semantic Release |
+| **Infraestructura remota** | Vercel · Render · Neon PostgreSQL · Redis |
 
 ## 🏗️ Arquitectura
+
+El proyecto utiliza un monorepositorio que reúne las aplicaciones principales, los paquetes compartidos y las herramientas de desarrollo.
 
 ```text
 auxSystemUATF/
 ├── apps/
-│   ├── backend-nest/          # API REST y worker
-│   └── materio-dashboard/     # Interfaz web
+│   ├── backend-nest/           # API REST y worker
+│   └── materio-dashboard/      # Interfaz web
 ├── packages/
-│   ├── grade-calculations/    # Reglas de cálculo compartidas
-│   └── password-policy/      # Política de contraseñas compartida
-├── docker-compose.yml
+│   ├── grade-calculations/     # Cálculos académicos compartidos
+│   └── password-policy/       # Política de contraseñas compartida
+├── tools/
+│   └── test-data/              # Generación de datos sintéticos
+├── docs/
+│   └── deployment.md          # Guía de despliegue
+├── .github/
+│   └── workflows/             # GitHub Actions
+├── .gitlab-ci.yml             # GitLab CI/CD
+├── docker-compose.yml         # Infraestructura local
 ├── package.json
 ├── pnpm-lock.yaml
 ├── pnpm-workspace.yaml
 └── turbo.json
 ```
 
+### Arquitectura de servicios
+
 ```text
-Navegador ──► Next.js :3000 ──► NestJS :3001 ──► PostgreSQL :5432
-                                      │
-                                      └──► Redis :6379 ◄── Worker BullMQ
+                       ┌──────────────────┐
+                       │     Navegador    │
+                       └─────────┬────────┘
+                                 │
+                                 ▼
+                       ┌──────────────────┐
+                       │ Next.js Frontend │
+                       │    Puerto 3000   │
+                       └─────────┬────────┘
+                                 │ HTTP/HTTPS
+                                 ▼
+                       ┌──────────────────┐
+                       │   NestJS Backend │
+                       │    Puerto 3001   │
+                       └──────┬──────┬────┘
+                              │      │
+                   ┌──────────┘      └───────────┐
+                   ▼                             ▼
+           ┌──────────────┐              ┌──────────────┐
+           │  PostgreSQL  │              │    Redis     │
+           │ Datos del    │              │ Colas y      │
+           │ sistema      │              │ coordinación │
+           └──────────────┘              └──────┬───────┘
+                                                │
+                                                ▼
+                                         ┌──────────────┐
+                                         │    Worker    │
+                                         │ Importaciones│
+                                         │ masivas      │
+                                         └──────┬───────┘
+                                                │
+                                                ▼
+                                         PostgreSQL
 ```
 
-Los paquetes bajo `packages/` comparten lógica entre las aplicaciones; la instalación de dependencias se realiza desde la **raíz del monorepo**.
+La API y el worker utilizan la base de datos y Redis correspondientes al mismo entorno.
 
-| ⚙️ **Backend** | 🎨 **Frontend** |
+Los paquetes de `packages/` comparten lógica entre aplicaciones. Las dependencias se instalan desde la **raíz del monorepositorio**.
+
+| ⚙️ Backend | 🎨 Frontend |
 | :--- | :--- |
-| NestJS, PostgreSQL, autenticación y procesamiento asíncrono. | Next.js, Materio y experiencia de usuario. |
+| NestJS, TypeORM, autenticación, autorización, auditoría y procesamiento asíncrono. | Next.js, Materio, vistas académicas y administración según roles. |
 | [Explorar backend](apps/backend-nest/README.md) | [Explorar frontend](apps/materio-dashboard/README.md) |
+
+---
 
 ## 🚀 Inicio rápido
 
@@ -88,17 +139,21 @@ Los paquetes bajo `packages/` comparten lógica entre las aplicaciones; la insta
 
 | Herramienta | Recomendación |
 | :--- | :--- |
-| Node.js | **24.14.1** (versión de referencia del workflow existente) |
+| Git | Versión actual compatible |
+| Node.js | **24.14.1** |
 | PNPM | **10.33.0** |
-| PostgreSQL | Disponible localmente o con Docker |
-| Redis | Necesario para las funcionalidades que usan colas o coordinación compartida |
-| Docker Compose | Opcional, para iniciar los servicios con contenedores |
+| PostgreSQL | Instancia local o accesible desde el entorno |
+| Redis | Necesario para colas y controles distribuidos |
+| Docker Compose | Opcional para ejecutar servicios mediante contenedores |
 
-> El `package.json` declara `node >=18`; se recomienda Node 24.14.1 para mantener un entorno consistente. Verifica también la compatibilidad de las dependencias y herramientas locales.
+> [!NOTE]
+> Aunque el `package.json` declara `node >=18`, se recomienda Node.js 24.14.1 para mantener consistencia con el entorno de desarrollo y los pipelines del proyecto.
 
 ### 2. Clonar e instalar
 
-El código fuente del proyecto se encuentra disponible en **GitHub** y **GitLab**. Ambos repositorios se mantienen sincronizados, por lo que puede utilizarse cualquiera de las dos plataformas para obtener el proyecto.
+El código fuente está disponible en **GitHub** y **GitLab**.
+
+GitHub es el repositorio principal. GitLab recibe las ramas configuradas mediante un proceso de sincronización automatizado.
 
 **Opción A — Clonar desde GitHub**
 
@@ -112,71 +167,212 @@ git clone https://github.com/sergioapaza4020/auxSystemUATF.git
 git clone https://gitlab.com/Zergio23/auxsystemuatf.git auxSystemUATF
 ```
 
-Una vez clonado el repositorio, ingresar al directorio del proyecto e instalar las dependencias:
+Una vez clonado el repositorio:
 
 ```shell
 cd auxSystemUATF
-pnpm install
+pnpm install --frozen-lockfile
 ```
 
-**Requisitos previos:** Node.js 24.14.1 y PNPM 10.33.0.
-
-El proyecto utiliza un monorepositorio administrado mediante PNPM Workspaces y Turborepo.
----
+El proyecto utiliza PNPM Workspaces y Turborepo. No es necesario instalar las dependencias de cada aplicación por separado.
 
 ### 3. Configurar el entorno
 
-Crear los archivos locales a partir de los ejemplos versionados:
+Crear los archivos locales de configuración tomando como referencia los ejemplos versionados:
 
 ```text
 apps/backend-nest/.env.example          → apps/backend-nest/.env
 apps/materio-dashboard/.env.example     → apps/materio-dashboard/.env
 ```
 
-Configurar al menos las conexiones, secretos JWT y orígenes de autenticación. La variable privada `AUTH_TRANSPORT_KEY` debe coincidir en ambos servicios y **no** llevar el prefijo `NEXT_PUBLIC_`.
+Los archivos contienen las variables disponibles para cada aplicación.
 
-<details>
-<summary><strong>🔒 Recomendaciones de configuración</strong></summary>
+Como mínimo, revisar:
 
-- Nunca confirmar archivos `.env` con secretos.
-- No ejecutar scripts de migración ni pruebas destructivas contra bases institucionales.
-- Utilizar HTTPS para los orígenes públicos en producción.
-- No compartir Redis de desarrollo con otros entornos.
-- Consultar los archivos `.env.example` para conocer todas las variables soportadas.
+- `DATABASE_URL`: conexión PostgreSQL.
+- `REDIS_HOST` y `REDIS_PORT`: conexión Redis.
+- `PORT` y `FRONTEND_URL`: configuración de la API.
+- `JWT_ACCESS_SECRET` y `JWT_ACCESS_REFRESH`: secretos de autenticación.
+- `AUTH_SESSION_TTL` y `AUTH_REMEMBERED_SESSION_TTL`: duración de sesiones.
+- `AUTH_TRANSPORT_KEY`: clave compartida entre los servidores Next.js y NestJS.
+- `AUTH_PUBLIC_ORIGIN` y `AUTH_API_ORIGIN`: orígenes de autenticación.
+- `NEXT_PUBLIC_API_URL`: origen público de la API utilizado por el navegador.
 
-</details>
+La variable privada `AUTH_TRANSPORT_KEY` debe tener el mismo valor en ambos servicios y **nunca** utilizar el prefijo `NEXT_PUBLIC_`.
+
+Para generar una clave de transporte de 32 bytes en hexadecimal:
+
+```shell
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+Generar los demás secretos mediante mecanismos criptográficamente seguros y conservarlos únicamente en el entorno correspondiente.
+
+> [!IMPORTANT]
+> No todas las variables son necesarias para todas las funcionalidades. Las configuraciones de correo, almacenamiento, QR y servicios externos deben completarse cuando se habiliten sus funciones.
+>
+> Consulta la [guía de despliegue](docs/deployment.md) para conocer la distribución de variables por servicio.
 
 ### 4. Iniciar los servicios
 
-Con PostgreSQL y Redis configurados:
+Primero, verificar que PostgreSQL y Redis estén disponibles.
 
-```bash
+Para ejecutar las tareas de desarrollo del monorepositorio:
+
+```shell
 pnpm dev
 ```
 
-| Servicio | Dirección local habitual |
+Direcciones locales habituales:
+
+| Servicio | Dirección |
 | :--- | :--- |
-| 🌐 Interfaz | http://localhost:3000 |
-| ⚙️ API | http://localhost:3001/api |
+| Frontend | http://localhost:3000 |
+| API REST | http://localhost:3001/api |
+| Swagger UI | http://localhost:3001/api |
 
-**Importante:** Swagger UI comparte la ruta base `/api` en la configuración actual; las rutas REST utilizan también ese prefijo.
+En la configuración documentada, Swagger comparte la ruta base `/api` con el prefijo de la API.
 
-Para ejecutar procesos por separado:
+**Ejecución independiente**
 
-```bash
+Los siguientes comandos permiten iniciar cada proceso por separado, en terminales distintas:
+
+```shell
 # Backend
 pnpm --filter aux-system-uatf-backend dev
 
 # Frontend
 pnpm --filter aux-system-uatf-frontend dev
+
+# Worker de importaciones
+pnpm --filter aux-system-uatf-backend worker:dev
 ```
+
+> [!IMPORTANT]
+> `pnpm dev` ejecuta las tareas configuradas en Turborepo, pero no debe asumirse que inicia automáticamente el worker. Para utilizar importaciones masivas, comprobar que exista un proceso worker activo y conectado al mismo Redis que la API.
 
 ---
 
+## 🐳 Docker Compose
+
+Docker Compose permite ejecutar un entorno local con los servicios principales del sistema.
+
+### Servicios incluidos
+
+| Servicio | Propósito | Puerto habitual |
+| :--- | :--- | :--- |
+| `frontend` | Interfaz Next.js | 3000 |
+| `backend` | API NestJS | 3001 |
+| `postgres` | Base de datos local | 5432 |
+| `redis` | Colas y coordinación | 6379 |
+| `worker` | Trabajos asíncronos e importaciones | Sin puerto público |
+
+La API y el worker utilizan la misma imagen del backend, pero ejecutan procesos diferentes.
+
+### Preparación
+
+Antes de iniciar los contenedores:
+
+1. Instalar Docker con soporte para Docker Compose.
+2. Preparar `apps/backend-nest/.env` utilizando su plantilla.
+3. Verificar los valores de autenticación y las variables requeridas por las aplicaciones.
+4. Revisar el origen público de la API utilizado durante la compilación del frontend.
+5. Confirmar que las variables privadas que necesita Next.js estén disponibles para su proceso.
+
+> [!IMPORTANT]
+> El `docker-compose.yml` actual proporciona las conexiones locales de PostgreSQL y Redis, pero la configuración del frontend debe revisarse si utiliza autenticación mediante `AUTH_TRANSPORT_KEY`, `AUTH_API_ORIGIN` y `AUTH_PUBLIC_ORIGIN`. Estas variables deben suministrarse de forma segura al proceso Next.js; no deben convertirse en variables públicas ni incorporarse como secretos a la imagen.
+
+### Iniciar el entorno
+
+Desde la raíz del repositorio:
+
+```shell
+docker compose config -q
+docker compose up --build -d
+```
+
+### Verificar contenedores
+
+```shell
+docker compose ps
+```
+
+### Consultar los registros
+
+```shell
+docker compose logs -f
+```
+
+Consultar registros específicos:
+
+```shell
+docker compose logs -f backend worker
+```
+
+### Detener el entorno
+
+```shell
+docker compose down
+```
+
+Este comando detiene y elimina los contenedores de Compose sin eliminar normalmente los volúmenes nombrados.
+
+> [!WARNING]
+> `docker compose down -v` elimina también los volúmenes administrados por Compose. No utilizarlo si necesitas conservar los datos locales de PostgreSQL o Redis.
+
+### Persistencia y conexiones
+
+El Compose utiliza los volúmenes:
+
+```text
+postgres_data
+redis_data
+```
+
+Las conexiones entre contenedores se realizan mediante los nombres de servicio:
+
+```text
+postgres:5432
+redis:6379
+```
+
+No se utiliza `localhost` para conectar un contenedor con otro.
+
+El backend y el worker reciben desde Compose una conexión PostgreSQL local:
+
+```text
+postgresql://postgres:postgres@postgres:5432/aux_system_db
+```
+
+Esta configuración está destinada exclusivamente al entorno local y utiliza credenciales de ejemplo que deben mantenerse fuera de entornos públicos.
+
+### Base de datos local y remota
+
+| Entorno | Base de datos | Uso |
+| :--- | :--- | :--- |
+| Desarrollo local | PostgreSQL en Docker | Desarrollo y pruebas aisladas |
+| Pruebas controladas | PostgreSQL aislado o rama de desarrollo de Neon | Validación funcional |
+| Despliegue | PostgreSQL administrado en Neon | Datos del entorno publicado |
+
+El Compose principal utiliza PostgreSQL local, aunque exista una URL de Neon en un archivo `.env`, porque sus variables `environment` sobrescriben las correspondientes de `env_file`.
+
+No es necesario eliminar PostgreSQL del Compose por utilizar Neon para el despliegue.
+
+> [!CAUTION]
+> Las pruebas masivas y destructivas deben ejecutarse únicamente contra bases de datos aisladas. No utilizar la base de producción de Neon para pruebas de carga o reinicios de información.
+
+---
 
 ## 🧪 Herramientas y generación de datos de prueba
 
-El generador crea **10.000 usuarios sintéticos** por defecto para pruebas funcionales, importaciones masivas y evaluaciones de rendimiento. Usa TypeScript con `tsx`, Faker con la configuración regional española para nombres y apellidos, ExcelJS para los libros y la API de archivos de Node.js para el CSV.
+El proyecto incluye un generador de **10.000 usuarios sintéticos** por defecto, destinado a pruebas funcionales, importaciones masivas y evaluaciones de rendimiento.
+
+Utiliza:
+
+- TypeScript y `tsx`.
+- `@faker-js/faker` con configuración regional española.
+- ExcelJS para generar libros Excel.
+- API nativa de Node.js para generar CSV.
 
 ### 📂 Estructura
 
@@ -185,35 +381,64 @@ tools/
 └── test-data/
     ├── generate-users.ts
     ├── generate-users.test.ts
-    └── output/                  # Archivos generados, excluidos de Git
+    └── output/                 # Archivos generados
 ```
+
+El directorio `output/` está excluido del control de versiones.
 
 ### 🚀 Instalación y ejecución
 
-Con Node.js 24.14.1 y PNPM 10.33.0, ejecuta desde la raíz del monorepositorio:
+Desde la raíz del monorepositorio:
 
 ```powershell
 pnpm install --frozen-lockfile
 pnpm generate:users
+```
+
+Para personalizar la cantidad de usuarios y la semilla:
+
+```powershell
 pnpm generate:users --total 1000 --seed 2026
+```
+
+Para ejecutar las pruebas del generador:
+
+```powershell
 pnpm test:generate:users
 ```
 
-`--total` y `--seed` son independientes y opcionales. `--total` acepta un entero positivo y tiene un valor predeterminado de `10000`. `--seed` acepta un entero desde 0 y tiene un valor predeterminado de `2026`. Ambos argumentos admiten como máximo 4294967295. El consumo de memoria crece con el total solicitado.
+Los parámetros `--total` y `--seed` son independientes y opcionales.
 
-La misma semilla, cantidad y versiones de dependencias producen los mismos archivos. Al terminar, el generador informa la semilla, el total, los identificadores y correos únicos, los usuarios por grupo y las rutas escritas.
+| Parámetro | Valor predeterminado | Descripción |
+| :--- | ---: | :--- |
+| `--total` | 10000 | Cantidad de usuarios sintéticos |
+| `--seed` | 2026 | Semilla de generación |
+
+`--total` acepta enteros positivos y `--seed` enteros desde cero. Ambos tienen un límite máximo de `4294967295` según la validación documentada del generador.
+
+La misma semilla, cantidad y versiones de dependencias permiten reproducir los archivos generados.
 
 ### 📦 Archivos generados
 
 | Archivo | Registros por defecto | Propósito |
 | :--- | ---: | :--- |
-| `master-users.csv` | 10.000 | Dataset maestro con información adicional |
-| `users-100.xlsx` | 100 | Pruebas pequeñas de importación |
-| `users-1000.xlsx` | 1.000 | Pruebas de volumen intermedio |
-| `users-5000.xlsx` | 5.000 | Pruebas de importación masiva |
-| `users-10000.xlsx` | 10.000 | Pruebas de carga con el conjunto completo |
+| `master-users.csv` | 10.000 | Dataset maestro |
+| `users-100.xlsx` | 100 | Pruebas pequeñas |
+| `users-1000.xlsx` | 1.000 | Pruebas intermedias |
+| `users-5000.xlsx` | 5.000 | Pruebas masivas |
+| `users-10000.xlsx` | 10.000 | Pruebas de volumen completo |
 
-Los archivos se guardan en `tools/test-data/output/`. Cada Excel contiene la cantidad indicada en su nombre y toma los primeros registros del CSV. Si se solicitan menos usuarios que un tamaño de Excel, ese archivo se omite. Por ejemplo, con `--total 1000` se escriben el CSV, `users-100.xlsx` y `users-1000.xlsx`. Por debajo de 100 usuarios se escribe solo el CSV. Los archivos del mismo nombre se reemplazan al generarlos y los Excel de ejecuciones anteriores pueden seguir presentes en el directorio.
+Todos los archivos se guardan en:
+
+```text
+tools/test-data/output/
+```
+
+Los Excel contienen los primeros registros del dataset maestro.
+
+Si se solicita una cantidad menor que alguno de los tamaños configurados, se omite ese archivo. Por ejemplo, para 1.000 usuarios se generan el CSV maestro y los Excel de 100 y 1.000.
+
+Los archivos de ejecuciones anteriores pueden permanecer en el directorio si no se sobrescriben con una nueva generación.
 
 ### 📋 Estructura de los Excel
 
@@ -221,17 +446,24 @@ Los archivos se guardan en `tools/test-data/output/`. Cada Excel contiene la can
 | :--- | :--- | :--- | :--- | :--- |
 | Nombre sintético | Apellidos sintéticos | 900000001 | 99000001 | student000001@example.test |
 
-La hoja `Usuarios` incluye los encabezados requeridos por la importación masiva, en negrita, con la primera fila congelada y anchos de columna ajustados. CI y RU se guardan como texto.
+Los archivos Excel contienen:
+
+- Una hoja denominada `Usuarios`.
+- Encabezados en negrita.
+- Primera fila congelada.
+- Anchos de columna ajustados.
+- CI y RU almacenados como texto.
+- Columnas compatibles con el contrato de importación de usuarios.
 
 ### 🗂️ Dataset maestro
 
-`master-users.csv` utiliza UTF-8 con BOM para su lectura en Excel y contiene estas columnas:
+`master-users.csv` utiliza UTF-8 con BOM y contiene las siguientes columnas:
 
 ```text
 index,name,lastname,ci,ru,email,test_group
 ```
 
-Los grupos ocupan bloques consecutivos. Cuando el total no es divisible entre cinco, los primeros grupos reciben un registro adicional, empezando por A. Usa el campo `test_group` del CSV para preparar asignaciones a carreras, materias y matrículas.
+El campo `test_group` clasifica los usuarios en cinco grupos para futuras pruebas de asignación académica.
 
 | Grupo | Usuarios por defecto |
 | :---: | ---: |
@@ -242,124 +474,256 @@ Los grupos ocupan bloques consecutivos. Cuando el total no es divisible entre ci
 | E | 2.000 |
 | **Total** | **10.000** |
 
+Cuando el total no sea divisible entre cinco, la distribución mantiene grupos equilibrados, asignando los registros adicionales a los primeros grupos.
+
+Los grupos no se incluyen en los Excel de importación.
+
 ### ⚙️ Personalización y validaciones
 
-Usa los argumentos para variar el volumen y los nombres. Aproximadamente el 35 % de los usuarios recibe un segundo nombre. Cada usuario tiene dos apellidos distintos. CI, RU y correo se generan en secuencia a partir del índice, que empieza en 1. Para cambiar los tamaños de los Excel, ajusta `EXCEL_SIZES` en el script.
+El generador:
 
-El generador comprueba el total, la unicidad de CI, RU y correo, los campos obligatorios, los grupos y los tamaños de los Excel. Los libros respetan el límite de 5 MiB de la importación. Si se produce un error, el comando muestra el motivo y termina con un código distinto de cero.
+- Crea uno o dos nombres, con aproximadamente un 35 % de usuarios con segundo nombre.
+- Genera dos apellidos diferentes.
+- Construye CI, RU y correos mediante secuencias deterministas.
+- Verifica cantidades y campos obligatorios.
+- Valida la unicidad de los identificadores y correos.
+- Comprueba la distribución de grupos.
+- Valida los tamaños solicitados y las restricciones de los archivos.
+
+Los tamaños de Excel predeterminados pueden modificarse mediante `EXCEL_SIZES` en el script.
+
+El generador contempla el límite de 5 MiB de la importación de usuarios. Ante errores, informa el motivo y finaliza con un código distinto de cero.
 
 ### 🛡️ Seguridad y buenas prácticas
 
 > [!WARNING]
 > **Uso exclusivo en desarrollo y pruebas.**
 >
-> - Los usuarios son sintéticos y los correos utilizan el dominio reservado `example.test`.
-> - Realiza las pruebas de importación y carga con un PostgreSQL aislado de producción.
-> - Mantén los archivos generados fuera del control de versiones.
-> - Usa los resultados de carga como referencia del entorno de pruebas.
+> - Los registros son sintéticos y no representan usuarios institucionales reales.
+> - Los correos utilizan el dominio reservado `example.test`.
+> - No utilizar una base de datos de producción para importar datasets masivos.
+> - Mantener los archivos generados fuera de Git.
+> - No interpretar pruebas de rendimiento locales como métricas de producción.
 
 ---
 
-### Entorno de desarrollo con Docker Compose
+## ☁️ Despliegue
 
-El proyecto dispone de una configuración de Docker Compose que permite ejecutar localmente los servicios necesarios para el funcionamiento del sistema académico.
+El despliegue del sistema separa los servicios de aplicación de la persistencia y los procesos asíncronos.
 
-Los servicios disponibles son:
+### Infraestructura prevista
 
-| Servicio | Descripción | Puerto |
-|---|---|---|
-| Frontend | Interfaz web desarrollada en Next.js | 3000 |
-| Backend | API REST desarrollada en NestJS | 3001 |
-| PostgreSQL | Base de datos local de desarrollo | 5432 |
-| Redis | Gestión de colas y operaciones temporales | 6379 |
-| Worker | Procesamiento de trabajos de importación masiva | No expone puerto |
+| Componente | Plataforma | Responsabilidad |
+| :--- | :--- | :--- |
+| Frontend | Vercel | Aplicación Next.js |
+| Backend | Render | API NestJS |
+| Worker | Render o infraestructura compatible | Importaciones masivas y tareas asíncronas |
+| Base de datos | Neon | PostgreSQL administrado |
+| Redis | Servicio Redis accesible desde backend y worker | Colas y coordinación |
+| CI/CD principal | GitHub Actions | Verificaciones y releases |
+| CI/CD adicional | GitLab CI/CD | Verificaciones y compilación |
 
-**Iniciar los servicios**
+El backend y el worker deben utilizar la misma base de datos y el mismo Redis del entorno correspondiente.
 
-Desde la raíz del proyecto, con Docker disponible y las variables de entorno locales configuradas:
+### Servicio de correo electrónico
 
-```shell
-docker compose up --build -d
+SIGAD UATF incorpora funcionalidades de correo electrónico para procesos como la verificación de cuentas, recuperación de contraseñas y otras notificaciones habilitadas.
+
+El backend contempla dos mecanismos de envío:
+
+- **SMTP:** utiliza Nodemailer para comunicarse con servidores de correo, como Gmail u otros proveedores compatibles.
+- **API HTTPS:** permite utilizar un proveedor de correo transaccional compatible con la implementación del backend.
+
+La selección se realiza mediante `MAIL_PROVIDER` y las variables de entorno correspondientes.
+
+**Limitación del despliegue:** los servicios web gratuitos de Render restringen las conexiones SMTP salientes por los puertos 25, 465 y 587. Por tanto, para ese entorno se recomienda utilizar el proveedor HTTPS configurado en el backend.
+
+Las credenciales y claves de API deben almacenarse exclusivamente como variables privadas del servidor. No deben exponerse mediante variables `NEXT_PUBLIC_*` ni incluirse en el repositorio.
+
+Para más información, consultar la [guía de despliegue](docs/deployment.md).
+
+### Configuración de despliegue
+
+Antes de publicar una versión se deben verificar:
+
+1. Variables de entorno de cada servicio.
+2. Secretos de autenticación.
+3. Conexión con PostgreSQL y Redis.
+4. Migraciones pendientes.
+5. Configuración del worker.
+6. Orígenes HTTPS públicos.
+7. Configuración de correo y almacenamiento, si se utilizan.
+8. Generación y lectura de códigos QR.
+9. Funcionamiento de las importaciones asíncronas.
+
+Las variables `NEXT_PUBLIC_*` utilizadas por el navegador deben configurarse antes de construir la aplicación Next.js.
+
+Las claves privadas deben permanecer exclusivamente en los servicios que las necesitan.
+
+### Guía de despliegue
+
+Para instrucciones detalladas, consultar:
+
+**[📖 Guía de despliegue — Vercel, Render, Neon y Redis](docs/deployment.md)**
+
+La guía incluye configuración inicial, variables por servicio, migraciones, publicación, verificaciones y solución de problemas.
+
+---
+
+## 🔄 Integración continua y entrega
+
+El proyecto utiliza GitHub como repositorio principal y GitLab como espejo de código para las ramas configuradas.
+
+### Estrategia de ramas
+
+| Rama | Propósito |
+| :--- | :--- |
+| `dev` | Desarrollo e integración de funcionalidades |
+| `test` | Verificaciones y pruebas previas a publicación |
+| `main` | Versión principal estable |
+
+La promoción recomendada es:
+
+```text
+dev → test → main
 ```
 
-**Consultar el estado de los servicios**
+Las integraciones deben realizarse mediante el flujo de revisión y verificación configurado para el repositorio.
 
-```shell
-docker compose ps
+### GitHub Actions
+
+El workflow principal ejecuta:
+
+1. Instalación de dependencias.
+2. Lint.
+3. Pruebas automatizadas.
+4. Compilación.
+5. Semantic Release en `main`, cuando corresponda.
+
+La configuración de Semantic Release utiliza los plugins del proyecto para determinar versiones, registrar cambios y gestionar releases en GitHub.
+
+### GitLab CI/CD
+
+El archivo `.gitlab-ci.yml` define dos etapas:
+
+| Etapa | Operaciones |
+| :--- | :--- |
+| `quality` | `pnpm lint` y `pnpm test` |
+| `build` | `pnpm build` |
+
+Estas verificaciones se ejecutan para las ramas configuradas y los eventos de merge request admitidos por el workflow.
+
+### Sincronización GitHub → GitLab
+
+El workflow `.github/workflows/gitlab-mirror.yml` sincroniza las ramas:
+
+```text
+main
+dev
+test
 ```
 
-**Consultar los registros**
+También sincroniza las etiquetas Git disponibles en GitHub.
 
-```shell
-docker compose logs -f
-```
+Para ello necesita un secreto `GITLAB_TOKEN` con permisos de escritura adecuados en el proyecto de GitLab.
 
-**Detener los servicios**
+> [!IMPORTANT]
+> GitHub es la fuente principal del código y los releases. No realizar commits exclusivos directamente en las ramas sincronizadas de GitLab, porque pueden producir divergencias y rechazos de push.
+>
+> La sincronización requiere que GitHub Actions se ejecute correctamente y que el token y las reglas de protección de ramas permitan actualizar GitLab.
 
-```shell
-docker compose down
-```
-
-Los datos de PostgreSQL y Redis se almacenan en volúmenes persistentes de Docker, por lo que se conservan al detener los contenedores normalmente.
-
-### Base de datos local y remota
-
-El sistema admite dos entornos de base de datos:
-
-- **Desarrollo local:** PostgreSQL 18 ejecutado mediante Docker Compose.
-- **Despliegue:** PostgreSQL administrado en Neon, configurado mediante la variable de entorno `DATABASE_URL`.
-
-Por defecto, Docker Compose utiliza la base de datos local, independientemente de la configuración remota del despliegue.
-
-La base de datos local se recomienda para pruebas funcionales, importaciones masivas y evaluaciones de rendimiento sin afectar la información del entorno remoto.
-
-**Importante:** no utilizar la base de datos de producción para pruebas destructivas o de carga. Las credenciales y cadenas de conexión deben mantenerse fuera del control de versiones.
+Los archivos `.github/` y `.gitlab-ci.yml` pueden coexistir en ambos repositorios sin problemas.
 
 ---
 
 ## 🧪 Comandos útiles
 
-Todos estos comandos se ejecutan desde la raíz:
+Todos los comandos se ejecutan desde la raíz del monorepositorio, salvo indicación contraria.
 
 | Comando | Propósito |
 | :--- | :--- |
-| `pnpm dev` | Arrancar tareas de desarrollo del monorepo |
+| `pnpm dev` | Ejecutar tareas de desarrollo |
 | `pnpm build` | Compilar aplicaciones y paquetes |
-| `pnpm test` | Ejecutar pruebas configuradas |
-| `pnpm lint` | Revisar reglas de estilo y calidad |
+| `pnpm test` | Ejecutar pruebas |
+| `pnpm lint` | Verificar reglas de calidad |
 | `pnpm format` | Comprobar formato |
-| `pnpm check-types` | Ejecutar comprobaciones de tipos disponibles |
+| `pnpm check-types` | Comprobar tipos |
+| `pnpm generate:users` | Generar datos sintéticos |
+| `pnpm test:generate:users` | Probar el generador |
+| `pnpm --filter aux-system-uatf-backend worker:dev` | Ejecutar worker en desarrollo |
 | `pnpm --filter aux-system-uatf-backend migration:show` | Consultar migraciones |
-| `pnpm --filter aux-system-uatf-backend migration:run` | Ejecutar migraciones **solo sobre un destino verificado** |
+| `pnpm --filter aux-system-uatf-backend migration:run` | Ejecutar migraciones sobre un destino verificado |
+| `docker compose up --build -d` | Iniciar servicios Docker |
+| `docker compose ps` | Comprobar contenedores |
+| `docker compose logs -f` | Consultar registros |
+| `docker compose down` | Detener servicios |
 
-<details>
-<summary><strong>🧪 Sobre las pruebas de integración</strong></summary>
+### Pruebas de integración
 
-Algunas suites requieren bases de datos temporales, Redis u otros servicios. El resultado de una suite local no equivale por sí solo a la validación de producción. Usa infraestructura desechable, y evita la ejecución paralela de suites que compartan recursos destructivos.
+Algunas suites requieren PostgreSQL, Redis u otros servicios.
 
-</details>
+Se recomienda:
+
+- Utilizar infraestructura de pruebas aislada.
+- Evitar suites destructivas contra bases compartidas.
+- No ejecutar pruebas de rendimiento contra producción.
+- Verificar las dependencias antes de iniciar pruebas de integración.
+
+---
 
 ## 🔐 Seguridad
 
-- La API aplica autenticación, autorización y validación de permisos.
-- La consola de auditoría implementada mantiene acceso restrictivo para SUPERADMIN con asignación activa comprobada en backend.
-- Las operaciones críticas registran evidencia transaccional.
-- La comunicación de autenticación entre Next.js y NestJS utiliza una clave privada compartida.
-- Los refresh tokens del flujo web se gestionan mediante cookies HttpOnly.
-- Los secretos y datos personales no deben incluirse en logs ni documentación.
+El sistema incorpora mecanismos orientados a proteger la autenticación, las operaciones académicas y la integridad de los datos.
+
+Entre ellos:
+
+- Autenticación JWT y gestión de sesiones.
+- Refresh tokens mediante cookies HttpOnly en el flujo web.
+- Control de acceso basado en roles, permisos y ámbitos académicos.
+- Registro de eventos de auditoría para operaciones críticas.
+- Comunicación privada entre Next.js y NestJS mediante `AUTH_TRANSPORT_KEY`.
+- Validaciones adicionales para asistencia mediante QR y geolocalización.
+- Procesamiento asíncrono mediante Redis y worker.
+
+### Recomendaciones
+
+- No incluir secretos en el repositorio.
+- Utilizar HTTPS en los servicios públicos.
+- No exponer variables privadas mediante `NEXT_PUBLIC_*`.
+- Mantener entornos aislados de PostgreSQL y Redis.
+- Aplicar migraciones de forma controlada.
+- Restringir el acceso a funciones administrativas.
+- No registrar datos personales o credenciales en logs.
+- Verificar los permisos desde el backend, no únicamente desde la interfaz.
+
+### Configuraciones que requieren atención especial
+
+La asistencia QR necesita un origen HTTPS confiable y claves privadas válidas para la emisión de tokens.
+
+Las funciones de asistencia que utilizan controles distribuidos pueden quedar temporalmente indisponibles si Redis no está accesible.
+
+Las importaciones masivas requieren un worker activo y correctamente conectado a Redis y PostgreSQL.
+
+---
 
 ## 📚 Documentación
 
 | Recurso | Descripción |
 | :--- | :--- |
-| [Backend](apps/backend-nest/README.md) | API, migraciones, autenticación, worker y pruebas |
-| [Frontend](apps/materio-dashboard/README.md) | Interfaz, configuración Next.js, autenticación y pruebas |
-| [Variables backend](apps/backend-nest/.env.example) | Plantilla de configuración de NestJS |
-| [Variables frontend](apps/materio-dashboard/.env.example) | Plantilla de configuración de Next.js |
+| [Backend](apps/backend-nest/README.md) | API, autenticación, migraciones, worker y pruebas |
+| [Frontend](apps/materio-dashboard/README.md) | Interfaz, configuración de Next.js y autenticación |
+| [Guía de despliegue](docs/deployment.md) | Vercel, Render, Neon, Redis, migraciones y verificaciones |
+| [Variables backend](apps/backend-nest/.env.example) | Configuración de NestJS |
+| [Variables frontend](apps/materio-dashboard/.env.example) | Configuración de Next.js |
+| [Docker Compose](docker-compose.yml) | Infraestructura local |
+| [GitLab CI/CD](.gitlab-ci.yml) | Verificaciones de calidad y compilación |
+| [Mirror GitHub → GitLab](.github/workflows/gitlab-mirror.yml) | Sincronización de ramas y etiquetas |
 
 ## 🎓 Contexto y uso
 
-Proyecto desarrollado para apoyar los procesos académicos de auxiliares de docencia en Ingeniería de Sistemas de la **Universidad Autónoma Tomás Frías (UATF)**, Bolivia.
+SIGAD UATF es un proyecto desarrollado para apoyar la gestión académica relacionada con auxiliares de docencia en Ingeniería de Sistemas de la **Universidad Autónoma Tomás Frías (UATF)**, Bolivia.
+
+Su propósito es facilitar la administración académica, el control de asistencia, la gestión de calificaciones y la generación de informes mediante herramientas tecnológicas centralizadas.
 
 ---
 
@@ -367,7 +731,7 @@ Proyecto desarrollado para apoyar los procesos académicos de auxiliares de doce
 
 **SIGAD UATF** · Universidad Autónoma Tomás Frías
 
-<sub>Ingeniería de Sistemas · Documentación técnica del monorepo</sub>
+<sub>Ingeniería de Sistemas · Documentación técnica del monorepositorio</sub>
 
 <a href="#inicio">↑ Volver al inicio</a>
 

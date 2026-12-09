@@ -234,3 +234,13 @@ El `docker-compose.yml` de la raíz configura PostgreSQL, Redis, API, worker y f
 <a href="#inicio">↑ Volver al inicio</a>
 
 </div>
+
+## Historial propio de asistencia y contingencia combinada
+
+`GET /api/attendances/student/my/:idEnrollment/history` es una consulta paginada de solo lectura. Reutiliza `enrollment.get-my-enrollment` y comprueba que la matrícula STUDENT pertenezca a la identidad autenticada, incluso para usuarios con permisos administrativos. No utiliza el endpoint de sesiones elegibles ni selecciona arbitrariamente un auxiliar. Incluye sesiones de todos los auxiliares del curso y semestre de la matrícula.
+
+Parámetros: `page` (1 por defecto), `limit` (10 por defecto, máximo 100), `from`/`to` (YYYY-MM-DD), `status` (PRESENT/ABSENT/EXCUSED), `mode` y `method` (MANUAL/GEOLOCATION/QR/GEOLOCATION_QR). Orden estable: fecha, inicio e ID descendentes. Respuesta habitual `{ status, data: [...], meta: { page, limit, total, totalPages } }`.
+
+Se incluyen marcas propias existentes y sesiones académicamente computables sin marca. Una ausencia explícita devuelve `hasRecord: true, status: ABSENT`; una implícita devuelve `hasRecord: false, status: null, isImplicitAbsence: true`. El filtro ABSENT incluye ambos casos sin insertar filas. Sesiones abiertas sin marca no se presentan como ausencias. Las sesiones abiertas con marca conservan `isComputable: false`. Las matrículas históricas propias pueden consultarse aunque estén inactivas; esto no autoriza registro ni edición. La respuesta distingue `mode` y `registrationMethod`; omite observaciones administrativas, actores, tokens, auditoría y evidencia de ubicación.
+
+La contingencia MANUAL dentro de GEOLOCATION_QR reutiliza `POST /api/attendances/sessions/:idSession`, permiso `attendance.save`, propiedad del auxiliar, matrícula activa y motivo obligatorio. Mantiene las reglas existentes OPEN/CLOSED, correcciones auditadas y evidencia protegida. No requiere token ni GPS al auxiliar; no altera la modalidad de sesión ni el flujo combinado del estudiante. No requiere migraciones nuevas.

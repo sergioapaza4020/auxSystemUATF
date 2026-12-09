@@ -14,9 +14,12 @@ import { StudentGradeCell } from '../StudentGradeCell';
 import { GradeSchemeCard } from '../GradeSchemeCard';
 import { StudentGradesView } from './StudentGradesView';
 import { StudentAttendanceCheckIn } from '@/views/attendance/StudentAttendanceCheckIn';
+import { StudentAttendanceHistory, canReadStudentAttendanceHistory } from '@/views/attendance/StudentAttendanceHistory';
+import { useAuth } from '@/hooks/useAuth';
 
 const sectionIds = {
   attendance: 'enrollment-attendance',
+  history: 'enrollment-attendance-history',
   scheme: 'enrollment-scheme',
   performance: 'enrollment-performance',
   grades: 'enrollment-grades',
@@ -28,6 +31,7 @@ const sections = [
     label: 'Registro de asistencia',
     icon: <i className='ri-calendar-line' aria-hidden />,
   },
+  { id: sectionIds.history, label: 'Mis asistencias', icon: <i className='ri-history-line' aria-hidden /> },
   { id: sectionIds.scheme, label: 'Esquema de la materia', icon: <i className='ri-list-check' aria-hidden /> },
   {
     id: sectionIds.performance,
@@ -78,6 +82,8 @@ export function StudentEnrollmentView({
     </Card>
   );
 
+  const { user } = useAuth();
+  const canReadHistory = canReadStudentAttendanceHistory(user, enrollment);
   const [attendanceRevision, setAttendanceRevision] = useState(0);
   const refreshAttendance = useCallback(() => setAttendanceRevision((value) => value + 1), []);
 
@@ -93,13 +99,18 @@ export function StudentEnrollmentView({
       <EnrollmentHeader enrollment={enrollment} tourTarget='student-course-heading' />
       <SectionNavigation
         label='Secciones de la matrícula'
-        items={sections}
+        items={sections.filter((section) => section.id !== sectionIds.history || canReadHistory)}
         responsive
         tourTarget='student-course-navigation'
       />
       <Box component='section' id={sectionIds.attendance} aria-label='Registro de asistencia' tabIndex={-1}>
         <StudentAttendanceCheckIn enrollment={enrollment} onAcademicRefresh={refreshAttendance} />
       </Box>
+      {canReadHistory && (
+        <Box component='section' id={sectionIds.history} aria-label='Mis asistencias' tabIndex={-1}>
+          <StudentAttendanceHistory enrollment={enrollment} revision={attendanceRevision} />
+        </Box>
+      )}
       {scheme ? (
         <StudentGradesView
           scheme={scheme}

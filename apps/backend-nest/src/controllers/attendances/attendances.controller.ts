@@ -9,6 +9,7 @@ import { StudentAttendanceResponseDto } from 'src/dtos/attendances/student-atten
 import { AttendanceSessionUpdateDto } from 'src/dtos/attendances/attendance-session-update.dto';
 import { Query } from '@nestjs/common';
 import { AttendanceHistoryQueryDto } from 'src/dtos/attendances/attendance-history-query.dto';
+import { StudentAttendanceHistoryQueryDto } from 'src/dtos/attendances/student-attendance-history.dto';
 import type { JwtPayload } from '@common/types/jwt-payload.type';
 
 import { CurrentUser } from '@core/decorators/current-user/current-user.decorator';
@@ -357,6 +358,16 @@ export class AttendancesController {
     @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
   ) {
     return this.attendancesService.getMyStudentAttendance(user.idUser, idEnrollment);
+  }
+
+  @Permissions('enrollment.get-my-enrollment')
+  @Get('student/my/:idEnrollment/history')
+  getMyAttendanceHistory(
+    @CurrentUser() user: JwtPayload,
+    @Param('idEnrollment', ParseIntPipe) idEnrollment: number,
+    @Query() query: StudentAttendanceHistoryQueryDto,
+  ) {
+    return this.attendancesService.getMyAttendanceHistory(user.idUser, idEnrollment, query);
   }
 
   @Permissions('attendance.session.update')
