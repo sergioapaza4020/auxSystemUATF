@@ -1,6 +1,9 @@
-FROM node:24-alpine AS base
+FROM node:24.14.1-alpine
+
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@10.33.0 --activate
+
+RUN corepack enable \
+    && corepack prepare pnpm@10.33.0 --activate
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps ./apps
@@ -9,8 +12,14 @@ COPY packages ./packages
 RUN pnpm install --frozen-lockfile
 
 WORKDIR /app/apps/backend-nest
-RUN pnpm build && pnpm reports:check-assets
-RUN pnpm worker:build
+
+RUN pnpm build \
+    && pnpm reports:check-assets \
+    && pnpm worker:build
+
+ENV NODE_ENV=production
+ENV PORT=3001
 
 EXPOSE 3001
-CMD ["node","dist/main"]
+
+CMD ["node", "dist/main"]

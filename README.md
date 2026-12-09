@@ -263,23 +263,62 @@ El generador comprueba el total, la unicidad de CI, RU y correo, los campos obli
 
 ---
 
-## 🐳 Docker Compose
+### Entorno de desarrollo con Docker Compose
 
-El archivo `docker-compose.yml` define **cinco servicios**: PostgreSQL, Redis, backend, worker y frontend.
+El proyecto dispone de una configuración de Docker Compose que permite ejecutar localmente los servicios necesarios para el funcionamiento del sistema académico.
 
-```bash
-# Construir e iniciar
-docker compose up --build
+Los servicios disponibles son:
 
-# Ejecutar en segundo plano
-docker compose up -d --build
+| Servicio | Descripción | Puerto |
+|---|---|---|
+| Frontend | Interfaz web desarrollada en Next.js | 3000 |
+| Backend | API REST desarrollada en NestJS | 3001 |
+| PostgreSQL | Base de datos local de desarrollo | 5432 |
+| Redis | Gestión de colas y operaciones temporales | 6379 |
+| Worker | Procesamiento de trabajos de importación masiva | No expone puerto |
 
-# Detener sin eliminar volúmenes
+**Iniciar los servicios**
+
+Desde la raíz del proyecto, con Docker disponible y las variables de entorno locales configuradas:
+
+```shell
+docker compose up --build -d
+```
+
+**Consultar el estado de los servicios**
+
+```shell
+docker compose ps
+```
+
+**Consultar los registros**
+
+```shell
+docker compose logs -f
+```
+
+**Detener los servicios**
+
+```shell
 docker compose down
 ```
 
-> [!WARNING]
-> El Compose incluye credenciales PostgreSQL de desarrollo y requiere `apps/backend-nest/.env`. **No reutilices esa configuración sin revisión para producción.** Evita `docker compose down -v` si necesitas conservar los datos de los volúmenes.
+Los datos de PostgreSQL y Redis se almacenan en volúmenes persistentes de Docker, por lo que se conservan al detener los contenedores normalmente.
+
+### Base de datos local y remota
+
+El sistema admite dos entornos de base de datos:
+
+- **Desarrollo local:** PostgreSQL 18 ejecutado mediante Docker Compose.
+- **Despliegue:** PostgreSQL administrado en Neon, configurado mediante la variable de entorno `DATABASE_URL`.
+
+Por defecto, Docker Compose utiliza la base de datos local, independientemente de la configuración remota del despliegue.
+
+La base de datos local se recomienda para pruebas funcionales, importaciones masivas y evaluaciones de rendimiento sin afectar la información del entorno remoto.
+
+**Importante:** no utilizar la base de datos de producción para pruebas destructivas o de carga. Las credenciales y cadenas de conexión deben mantenerse fuera del control de versiones.
+
+---
 
 ## 🧪 Comandos útiles
 

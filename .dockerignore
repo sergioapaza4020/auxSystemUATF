@@ -1,11 +1,29 @@
+# Git
 .git
-.turbo
+.gitignore
+
+# Dependencias locales
+node_modules
 **/node_modules
+
+# Artefactos de compilación
 **/.next
 **/dist
 **/dist-worker
+**/.turbo
 **/coverage
+
+# Variables y secretos locales
+.env
+.env.*
 **/.env
 **/.env.*
 !**/.env.example
+
+# Archivos generados
 tools/test-data/output
+**/.venv
+
+# Otros
+*.log
+.DS_Store
