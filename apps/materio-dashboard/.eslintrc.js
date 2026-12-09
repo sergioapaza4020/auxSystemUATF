@@ -19,43 +19,43 @@ module.exports = {
         beforeLineComment: true,
         allowBlockStart: true,
         allowObjectStart: true,
-        allowArrayStart: true
-      }
+        allowArrayStart: true,
+      },
     ],
     'padding-line-between-statements': [
       'error',
       {
         blankLine: 'any',
         prev: 'export',
-        next: 'export'
+        next: 'export',
       },
       {
         blankLine: 'always',
         prev: ['const', 'let', 'var'],
-        next: '*'
+        next: '*',
       },
       {
         blankLine: 'any',
         prev: ['const', 'let', 'var'],
-        next: ['const', 'let', 'var']
+        next: ['const', 'let', 'var'],
       },
       {
         blankLine: 'always',
         prev: '*',
-        next: ['function', 'multiline-const', 'multiline-block-like']
+        next: ['function', 'multiline-const', 'multiline-block-like'],
       },
       {
         blankLine: 'always',
         prev: ['function', 'multiline-const', 'multiline-block-like'],
-        next: '*'
-      }
+        next: '*',
+      },
     ],
     'newline-before-return': 'error',
     'import/newline-after-import': [
       'error',
       {
-        count: 1
-      }
+        count: 1,
+      },
     ],
     'import/order': [
       'error',
@@ -65,26 +65,26 @@ module.exports = {
           {
             pattern: 'react',
             group: 'external',
-            position: 'before'
+            position: 'before',
           },
           {
             pattern: 'next/**',
             group: 'external',
-            position: 'before'
+            position: 'before',
           },
           {
             pattern: '~/**',
             group: 'external',
-            position: 'before'
+            position: 'before',
           },
           {
             pattern: '@/**',
-            group: 'internal'
-          }
+            group: 'internal',
+          },
         ],
         pathGroupsExcludedImportTypes: ['react', 'type'],
-        'newlines-between': 'always-and-inside-groups'
-      }
+        'newlines-between': 'always-and-inside-groups',
+      },
     ],
     '@typescript-eslint/ban-types': [
       'error',
@@ -98,32 +98,32 @@ module.exports = {
           String: 'Use string instead',
           Symbol: 'Use symbol instead',
           any: false,
-          '{}': false
-        }
-      }
-    ]
+          '{}': false,
+        },
+      },
+    ],
   },
   settings: {
     react: {
-      version: 'detect'
+      version: 'detect',
     },
     'import/parsers': {
-      '@typescript-eslint/parser': ['.ts', '.tsx']
+      '@typescript-eslint/parser': ['.ts', '.tsx'],
     },
     'import/resolver': {
       node: {},
       typescript: {
-        project: './tsconfig.json'
-      }
-    }
+        project: './tsconfig.json',
+      },
+    },
   },
   overrides: [
     {
       files: ['*.ts', '*.tsx', 'src/iconify-bundle/*'],
       rules: {
         '@typescript-eslint/explicit-module-boundary-types': 'off',
-        '@typescript-eslint/no-var-requires': 'off'
-      }
-    }
-  ]
-}
+        '@typescript-eslint/no-var-requires': 'off',
+      },
+    },
+  ],
+};

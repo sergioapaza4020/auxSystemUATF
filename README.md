@@ -130,7 +130,7 @@ Crear los archivos locales a partir de los ejemplos versionados:
 
 ```text
 apps/backend-nest/.env.example          → apps/backend-nest/.env
-apps/materio-dashboard/.env.example     → apps/materio-dashboard/.env.local
+apps/materio-dashboard/.env.example     → apps/materio-dashboard/.env
 ```
 
 Configurar al menos las conexiones, secretos JWT y orígenes de autenticación. La variable privada `AUTH_TRANSPORT_KEY` debe coincidir en ambos servicios y **no** llevar el prefijo `NEXT_PUBLIC_`.
@@ -169,9 +169,6 @@ pnpm --filter aux-system-uatf-backend dev
 
 # Frontend
 pnpm --filter aux-system-uatf-frontend dev
-
-# Worker de importaciones (en otra terminal)
-pnpm --filter aux-system-uatf-backend worker:dev
 ```
 
 ---
