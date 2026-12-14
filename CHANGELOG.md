@@ -1,3 +1,14 @@
+## [1.10.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.9.0...v1.10.0) (2026-12-14)
+
+### Features
+
+* **atendance:** add manual atendance register to geo + qr and atendance history for student ([24558bf](https://github.com/sergioapaza4020/auxSystemUATF/commit/24558bf666a2a0ddc5b33d936c0768c8a0469225))
+* **ci:** add worflow dispatch to ci ([7253640](https://github.com/sergioapaza4020/auxSystemUATF/commit/7253640313aa64ce550082b51f7ed64273085801))
+
+### Bug Fixes
+
+* resolve readme 3 ([0ada299](https://github.com/sergioapaza4020/auxSystemUATF/commit/0ada2997a18c3e37c1f62b11a73856b7a1c867df))
+
 ## [1.9.0](https://github.com/sergioapaza4020/auxSystemUATF/compare/v1.8.0...v1.9.0) (2026-12-09)
 
 ### Features
