@@ -216,7 +216,49 @@ Generar los demás secretos mediante mecanismos criptográficamente seguros y co
 >
 > Consulta la [guía de despliegue](docs/deployment.md) para conocer la distribución de variables por servicio.
 
-### 4. Iniciar los servicios
+### 4. Preparar la base de datos local
+
+Antes de iniciar las aplicaciones por primera vez, asegúrate de que PostgreSQL y Redis estén disponibles. Si los ejecutas con Docker Compose, levanta solo esos dos servicios desde la raíz del repositorio:
+
+```shell
+docker compose up -d postgres redis
+docker compose ps
+```
+
+Verifica que `DATABASE_URL`, en `apps/backend-nest/.env`, apunte a tu base de datos **local o de pruebas aislada**. No uses la base de producción de Neon para este inicio rápido.
+
+#### Aplicar las migraciones
+
+El backend no crea ni actualiza el esquema automáticamente al arrancar. Desde la raíz del repositorio, consulta el estado de las migraciones, aplica las pendientes y comprueba que no quede ninguna por ejecutar:
+
+```shell
+pnpm --filter aux-system-uatf-backend migration:show
+pnpm --filter aux-system-uatf-backend migration:run
+pnpm --filter aux-system-uatf-backend migration:show
+```
+
+Si alguna migración falla, revisa el error antes de continuar. No ejecutes el seed hasta que todas las migraciones estén aplicadas.
+
+#### Cargar los datos iniciales (seed)
+
+Para cargar los catálogos, roles, permisos y demás datos base, ejecuta:
+
+```shell
+pnpm --filter aux-system-uatf-backend seed
+```
+
+Si además quieres cargar **usuarios y matrículas de demostración** para explorar el sistema, configura estos valores en `apps/backend-nest/.env` **antes de ejecutar el mismo comando**:
+
+```dotenv
+NODE_ENV=development
+SEED_DEMO_DATA=true
+```
+
+Los datos demo solo se habilitan con `SEED_DEMO_DATA=true` en un entorno `development` o `test`. Si solo necesitas los datos base, deja `SEED_DEMO_DATA=false`. No actives los datos demo en producción.
+
+Una vez preparado el entorno, continúa con el paso **5. Iniciar las aplicaciones**. Para detalles sobre migraciones y seeders, consulta el [README del backend](apps/backend-nest/README.md).
+
+### 5. Iniciar las aplicaciones
 
 Primero, verificar que PostgreSQL y Redis estén disponibles.
 
